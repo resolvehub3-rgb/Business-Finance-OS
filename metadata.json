@@ -1,0 +1,6 @@
+{
+  "name": "Business Finance OS",
+  "description": "The Financial Operating System for Growing Businesses by SamTeck Digital. Real-time double-entry accounting, multi-branch visibility, cash flow management, invoicing, and AI financial intelligence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

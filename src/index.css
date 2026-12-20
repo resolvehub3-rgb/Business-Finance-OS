@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@theme {
+  --color-forest-950: #032219;
+  --color-forest-900: #042f23;
+  --color-forest-800: #064e3b;
+  --color-forest-700: #08634a;
+  --color-emerald-accent: #0b7a53;
+  --color-emerald-bright: #10a370;
+  --color-ink: #080b09;
+  --color-canvas: #f2f5f3;
+  --color-surface-muted: #e9efec;
+  --color-hairline: #dde4e0;
+
+  --font-display: "Montserrat", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  h1,
+  h2,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars for enterprise sidebar and tables */
+.bfos-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.bfos-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.bfos-scroll::-webkit-scrollbar-thumb {
+  background: rgba(6, 78, 59, 0.22);
+  border-radius: 9999px;
+}
+.bfos-scroll-dark::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}

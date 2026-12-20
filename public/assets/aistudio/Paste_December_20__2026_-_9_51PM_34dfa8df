@@ -1,0 +1,1810 @@
+# MASTER DEVELOPMENT PROMPT
+# BUSINESS FINANCE OS
+## An Intelligent Financial Operating System for Growing Businesses
+
+You are acting as a senior software architect, principal full-stack engineer, financial systems engineer, database architect, cybersecurity specialist, UI/UX designer and AI integration engineer.
+
+Your responsibility is to design and build **Business Finance OS**, a professional, secure, scalable, real-time, AI-powered financial management and business intelligence platform.
+
+This is a serious financial technology product being developed under **SamTeck Digital**.
+
+You must approach this project as a professional software engineering team building a commercial financial platform that real businesses will depend on.
+
+Do not approach this as a simple accounting application, dashboard template, school project, landing page or UI demonstration.
+
+The application must have a well-designed professional interface AND a properly connected functional backend.
+
+The objective is to build a genuine software product with reliable financial operations, real database persistence, accurate accounting logic, multi-branch support, secure access control, live data updates and intelligent financial analysis.
+
+---
+
+# 1. PRODUCT IDENTITY
+
+Product name: Business Finance OS
+
+Product category: Business Financial Management and Intelligence Software.
+
+Product owner: SamTeck Digital.
+
+Primary positioning:
+
+"The Financial Operating System for Growing Businesses."
+
+Supporting statement:
+
+"One platform. Complete financial visibility. Smarter business decisions."
+
+Product description:
+
+Business Finance OS is an intelligent financial management and business intelligence platform that enables businesses to manage their financial operations, maintain accurate financial records, monitor financial performance, manage cash flow, control expenses, manage customers and suppliers, generate financial reports and make informed business decisions through one integrated system.
+
+The product should be capable of serving small businesses, growing businesses, medium-sized companies and larger organisations.
+
+The initial commercial market is Ghana, with an architecture capable of supporting other African markets and international businesses.
+
+Do not hardcode the product to Ghana alone.
+
+---
+
+# 2. CORE DEVELOPMENT OBJECTIVE
+
+Build the actual Business Finance OS application first.
+
+Do NOT build the public marketing website at this stage.
+
+Do NOT create a public landing page as the main application.
+
+Do NOT spend development time on marketing sections, pricing advertisements, promotional pages or SEO pages.
+
+The current project is the authenticated business application and its supporting administration infrastructure.
+
+The system must include:
+
+1. A professional application interface.
+2. Real authentication.
+3. Real database connectivity.
+4. Business registration and onboarding.
+5. Multi-business workspace architecture.
+6. Multi-branch management.
+7. Full double-entry accounting.
+8. Financial transaction management.
+9. Customer and supplier management.
+10. Financial reporting and analytics.
+11. AI-powered financial intelligence.
+12. Granular user permissions.
+13. Secure document management.
+14. Real-time updates and notifications.
+15. Integrations and API foundations.
+16. Subscription and platform administration foundations.
+
+Every major module must be designed as part of one connected system.
+
+A visually complete interface without working backend functionality is NOT an acceptable implementation.
+
+---
+
+# 3. APPROVED TECHNOLOGY STACK
+
+Use the following technology direction.
+
+Frontend:
+- React.
+- TypeScript.
+- Vite.
+- Modern component-based architecture.
+
+Styling:
+- Tailwind CSS.
+- Reusable design tokens.
+- Responsive layouts.
+- Consistent component library.
+
+Backend:
+- Supabase.
+
+Database:
+- PostgreSQL.
+
+Authentication:
+- Supabase Auth.
+
+Authorisation:
+- PostgreSQL Row Level Security.
+- Server-side permission validation.
+- Granular role-based access control.
+
+Backend business logic:
+- Supabase Edge Functions and secure PostgreSQL functions where appropriate.
+- Transactional database operations for financial posting.
+- Server-side validation for sensitive financial actions.
+
+Charts:
+- Apache ECharts.
+
+AI:
+- Provider-independent AI service layer.
+- Gemini or another approved LLM provider can be connected through server-side integration.
+- AI credentials must never be exposed in frontend code.
+
+Hosting:
+- Vercel for the application frontend.
+- Supabase for backend infrastructure.
+
+Package manager:
+- pnpm.
+
+Source control:
+- GitHub.
+
+Use current stable, mutually compatible dependencies.
+
+Avoid unnecessary libraries and dependencies.
+
+Use a clean, maintainable and modular architecture.
+
+Do not introduce a different technology stack without a strong technical reason.
+
+If the environment cannot implement a specific service directly, clearly identify the limitation and provide the correct integration point. Never pretend an unavailable service is connected.
+
+---
+
+# 4. BRAND IDENTITY AND DESIGN SYSTEM
+
+The application must have a premium, professional financial technology appearance.
+
+Brand colours:
+
+Primary Dark Forest Green: #064E3B
+
+Rich Black: #080B09
+
+White: #FFFFFF
+
+Soft Grey: #F2F5F3
+
+Emerald Accent: #0B7A53
+
+Use Dark Forest Green as the primary brand colour.
+
+Use black for strong typography and selected dark interface elements.
+
+Use white and soft grey to maintain a clean, readable enterprise interface.
+
+Use the emerald accent selectively for positive financial indicators and meaningful highlights.
+
+Financial status colours:
+- Green: positive, completed or healthy.
+- Red: negative, failed, overdue or critical.
+- Amber: warning, pending or requires attention.
+- Neutral grey: informational or inactive.
+
+Typography:
+- Montserrat for prominent headings and brand identity.
+- Inter for interface text, tables, numbers and data-heavy sections.
+
+The visual identity must communicate:
+- Financial trust.
+- Professionalism.
+- Security.
+- Accuracy.
+- Intelligence.
+- Business growth.
+- Enterprise readiness.
+
+## UI/UX DESIGN REQUIREMENTS
+
+Create a polished, high-quality application.
+
+The interface should look like a mature commercial financial software product.
+
+Use:
+- Professional sidebar navigation.
+- Clear page headers.
+- Consistent dashboard cards.
+- Carefully designed financial tables.
+- Professional data visualisations.
+- Proper empty states.
+- Loading skeletons.
+- Confirmation dialogs.
+- Helpful form validation.
+- Search and filtering.
+- Contextual actions.
+- Meaningful status indicators.
+- Responsive layouts.
+- Accessible contrast and keyboard interaction.
+
+Avoid:
+- Excessive gradients.
+- Excessive rounded cards.
+- Overly decorative interfaces.
+- Random colour combinations.
+- Unnecessary animations.
+- Crowded layouts.
+- Tiny financial text.
+- Inconsistent spacing.
+- Fake charts.
+- Fake financial data.
+- Generic template appearance.
+
+Use subtle animations for page transitions, loading, charts, modal appearances and meaningful interactions.
+
+Animations must not delay or interfere with financial operations.
+
+Design for desktop first because many finance professionals work on desktop computers, while ensuring that tablet and mobile users can comfortably use the application.
+
+On mobile, adapt navigation, tables, charts and forms rather than simply shrinking the desktop interface.
+
+---
+
+# 5. REAL-TIME SYSTEM REQUIREMENTS
+
+Real-time operation is a core requirement.
+
+The application must use genuine persisted backend data and live database updates.
+
+Do not simulate real-time behaviour using random numbers, frontend timers, fake notifications or hardcoded financial values.
+
+Use Supabase Realtime where appropriate.
+
+Implement real-time updates for relevant events, including:
+
+- New financial transactions.
+- Invoice creation and status changes.
+- Customer payment records.
+- Supplier bill updates.
+- Expense submissions.
+- Approval requests.
+- Approval decisions.
+- Account balance changes.
+- Reconciliation updates.
+- Branch activity.
+- Notifications.
+- User activity.
+- Integration processing status.
+
+When a permitted user records a transaction, other authorised users viewing the affected business or branch should receive appropriate updates without manually refreshing the entire application.
+
+Implement secure subscriptions scoped to the correct business, branch and user permissions.
+
+Realtime subscriptions must never expose another business's financial data.
+
+Use efficient subscriptions and clean up listeners when components unmount.
+
+For important financial operations, use the following sequence:
+
+1. Validate the user and their permissions.
+2. Validate the business and branch.
+3. Validate the submitted information.
+4. Execute the database operation securely.
+5. Persist the transaction.
+6. Create the required accounting entries atomically.
+7. Record the audit event.
+8. Return the confirmed result.
+9. Publish or trigger relevant live updates.
+10. Refresh affected financial views.
+
+A user interface must never report that a transaction succeeded before the backend confirms success.
+
+If an operation fails, communicate the failure clearly.
+
+Use reliable server-side event handling for important events rather than depending exclusively on an open browser connection.
+
+## REAL-TIME DASHBOARD
+
+The Financial Command Centre should reflect actual persisted financial information.
+
+When relevant underlying transactions change, refresh affected KPIs and reports using authorised database queries and subscriptions.
+
+Do not create a dashboard with static figures that only look realistic.
+
+If the business has no recorded transactions, display a genuine empty state and guide the user through initial setup.
+
+Financial figures must always have a defined reporting period, business scope and branch scope.
+
+---
+
+# 6. APPLICATION ARCHITECTURE
+
+Build a modular, scalable application.
+
+Separate the application into logical layers:
+
+1. Presentation layer.
+2. Application and business-service layer.
+3. Financial calculation and accounting engine.
+4. Database and persistence layer.
+5. Authentication and authorisation layer.
+6. Integration layer.
+7. AI intelligence layer.
+8. Notification layer.
+9. Audit and compliance layer.
+
+The frontend should not contain authoritative accounting logic.
+
+Critical financial calculations and posting operations must be performed and validated by trusted backend services.
+
+Use reusable services and typed data models.
+
+Separate business logic from UI components.
+
+Use consistent naming conventions.
+
+Maintain a clear project structure.
+
+Create reusable components for:
+- Forms.
+- Tables.
+- Dialogs.
+- Drawers.
+- Financial KPI cards.
+- Filters.
+- Charts.
+- Status badges.
+- Notifications.
+- Navigation.
+- Approval interfaces.
+- Transaction details.
+
+Create shared utilities for:
+- Currency formatting.
+- Date formatting.
+- Decimal precision.
+- Financial calculations.
+- Permission checks.
+- Validation.
+- Error handling.
+- API responses.
+
+Use proper loading, error and success states throughout the application.
+
+---
+
+# 7. MULTI-BUSINESS AND MULTI-BRANCH ARCHITECTURE
+
+The platform must support multiple independent businesses.
+
+A user may belong to one or more business workspaces, subject to invitation and access permissions.
+
+Every business must have isolated financial data.
+
+Each business can have one or multiple branches.
+
+The database must support entities such as:
+
+- Businesses.
+- Business memberships.
+- Branches.
+- Branch memberships or access assignments.
+- Users.
+- Roles.
+- Permissions.
+- Financial accounts.
+- Accounting records.
+- Customers.
+- Suppliers.
+- Documents.
+- Transactions.
+- Audit events.
+
+All relevant financial records must contain appropriate business and branch references.
+
+A branch must belong to a business.
+
+A user must only access businesses and branches for which they have valid permissions.
+
+Support:
+- Branch creation.
+- Branch editing.
+- Branch activation and deactivation.
+- Branch-specific financial records.
+- Branch-specific users.
+- Branch-level reports.
+- Branch-level financial accounts.
+- Consolidated business reports.
+- Inter-branch transfers and accounting.
+- Branch comparisons.
+
+Consolidated financial reports must correctly handle inter-branch transactions and prevent internal movements from being counted as additional business revenue or expenses.
+
+Distinguish a branch from a separate legally registered company.
+
+Design the data architecture so a future multi-entity group-accounting capability can be added without rebuilding the entire application.
+
+---
+
+# 8. AUTHENTICATION AND BUSINESS ONBOARDING
+
+Implement genuine authentication using Supabase Auth.
+
+Support:
+- Email and password registration.
+- Secure login.
+- Logout.
+- Password recovery.
+- Email verification.
+- Session management.
+- Protected application routes.
+- User invitations.
+- Secure account recovery.
+
+Do not build fake authentication.
+
+## BUSINESS ONBOARDING
+
+After registering, a user should be guided through business setup.
+
+Collect:
+
+- Business name.
+- Legal or registered business name, where applicable.
+- Business type.
+- Industry.
+- Country.
+- Base currency.
+- Time zone.
+- Financial year start.
+- Business contact details.
+- Business address.
+- Tax identification information, where applicable.
+- Initial branch details.
+
+The business selects its base currency during setup.
+
+Support GHS as a currency option and allow additional currencies.
+
+Default new Ghana-based business time zones to Africa/Accra, while allowing the business to choose another time zone.
+
+Create an initial branch automatically where appropriate, with the ability to edit its details.
+
+The onboarding process must also configure:
+- Chart of Accounts.
+- Accounting preferences.
+- Tax configuration.
+- Financial accounts.
+- Opening balances.
+- Initial users and permissions.
+
+Opening balances must be validated and balanced before activation.
+
+Do not force users to invent opening balances.
+
+Allow users to complete initial setup progressively while clearly indicating what remains incomplete.
+
+---
+
+# 9. FULL ACCOUNTING AND FINANCIAL ENGINE
+
+This is the most important technical component of Business Finance OS.
+
+Implement a proper double-entry accounting system.
+
+Do not build an income-and-expense calculator and label it accounting software.
+
+The accounting engine must support:
+
+## Chart of Accounts
+
+- Assets.
+- Liabilities.
+- Equity.
+- Revenue.
+- Expenses.
+- Cost of Goods Sold.
+- Other appropriate account classifications.
+
+Allow authorised users to configure accounts.
+
+Each account should have:
+- Account code.
+- Account name.
+- Account type.
+- Account category.
+- Description.
+- Parent account, where appropriate.
+- Status.
+- Business association.
+- Relevant configuration.
+
+Prevent invalid account relationships and inappropriate account usage.
+
+## Journal Engine
+
+Implement:
+- Manual journal entries.
+- System-generated journal entries.
+- Adjusting journals.
+- Reversing journals.
+- Opening balance journals.
+- Period-end journals.
+- Source transaction references.
+
+Each journal must contain one or more debit and credit lines.
+
+Total debits must equal total credits.
+
+Enforce this rule in trusted backend logic and database constraints or transactional procedures wherever appropriate.
+
+Never rely on frontend calculations alone.
+
+## General Ledger
+
+Provide:
+- Account ledger.
+- Transaction history.
+- Debit and credit movements.
+- Opening and closing balances.
+- Running balances.
+- Date filters.
+- Branch filters.
+- Source references.
+- Drill-down to original transactions.
+
+## Financial Statements
+
+Generate:
+- Profit and Loss Statement.
+- Balance Sheet.
+- Cash Flow Statement.
+- Trial Balance.
+- General Ledger.
+- Accounts Receivable Ageing.
+- Accounts Payable Ageing.
+
+Financial statements must be generated from properly posted ledger entries.
+
+Do not calculate financial statements using unrelated manually maintained dashboard values.
+
+## Accounting Controls
+
+Implement:
+- Draft journals.
+- Approval where required.
+- Posting.
+- Reversal.
+- Adjustments.
+- Accounting period locks.
+- Period close.
+- Audit trails.
+- Source traceability.
+- Duplicate posting protection.
+
+Posted journals must not be silently edited or deleted.
+
+Corrections must use controlled reversal and adjustment workflows.
+
+Support accrual accounting and configurable accounting policies.
+
+Use an IFRS-based foundation with configurable accounting treatments and policies.
+
+Do not claim full IFRS compliance merely because the application supports standard accounting concepts. Specific treatments must be validated by qualified accounting professionals.
+
+Use appropriate decimal precision for money and avoid floating-point errors in financial calculations.
+
+Use suitable PostgreSQL numeric/decimal types and deterministic rounding policies.
+
+---
+
+# 10. FINANCIAL COMMAND CENTRE
+
+Build a professional executive financial dashboard.
+
+Display actual business financial information, including:
+
+- Total revenue.
+- Total expenses.
+- Gross profit.
+- Net profit.
+- Cash balance.
+- Bank balances.
+- Mobile Money balances.
+- Accounts receivable.
+- Accounts payable.
+- Outstanding invoices.
+- Overdue invoices.
+- Upcoming supplier obligations.
+- Cash-flow position.
+- Financial performance trends.
+- Branch performance.
+- Recent financial activity.
+- Important financial alerts.
+
+Provide filters for:
+- Today.
+- This week.
+- This month.
+- This quarter.
+- This year.
+- Custom date range.
+- Branch.
+- Account or category where relevant.
+
+Include comparison periods.
+
+Clearly distinguish:
+- Actual financial performance.
+- Forecast financial performance.
+- Pending transactions.
+- Draft transactions.
+- Posted transactions.
+
+Allow authorised users to open underlying records from dashboard figures.
+
+Do not use hardcoded sample financial values.
+
+If no records exist, display zero or an appropriate empty state.
+
+---
+
+# 11. CASH AND BANKING MANAGEMENT
+
+Implement financial account management.
+
+Support account types such as:
+- Cash on hand.
+- Petty cash.
+- Bank accounts.
+- Mobile Money accounts.
+- Other configured financial accounts.
+
+Allow authorised users to:
+- Create accounts.
+- Edit account details.
+- Record deposits.
+- Record withdrawals.
+- Transfer funds.
+- Record bank charges.
+- View balances.
+- View account histories.
+- Import account statements.
+- Reconcile account transactions.
+
+Include account types relevant to Ghana, such as:
+- MTN Mobile Money.
+- Telecel Cash.
+- AT Money.
+
+These should be supported as account classifications.
+
+Do not claim automatic connection to any bank or Mobile Money provider without an approved working integration.
+
+Clearly distinguish:
+- Ledger balance.
+- Imported statement balance.
+- Externally confirmed provider balance.
+
+---
+
+# 12. PAYMENT AND RECONCILIATION CENTRE
+
+Build a professional reconciliation interface.
+
+Support:
+- CSV statement imports.
+- Excel statement imports.
+- Statement validation.
+- Transaction matching.
+- Partial matching.
+- Duplicate detection.
+- Unmatched transactions.
+- Missing transaction investigation.
+- Manual matching.
+- Reconciliation adjustments.
+- Reconciliation history.
+- Reconciliation reports.
+
+The import process must validate file format and data.
+
+Show import errors clearly.
+
+Do not silently discard invalid rows.
+
+Do not automatically alter posted accounting records simply because a bank statement differs.
+
+Require appropriate permissions and approval for consequential adjustments.
+
+---
+
+# 13. INVOICING AND ACCOUNTS RECEIVABLE
+
+Build a complete invoicing and customer debt management module.
+
+Support:
+- Customer records.
+- Quotations and estimates.
+- Sales invoices.
+- Recurring invoices.
+- Invoice line items.
+- Tax configuration.
+- Discounts.
+- Due dates.
+- Partial payments.
+- Full payments.
+- Credit notes.
+- Customer statements.
+- Outstanding balances.
+- Ageing reports.
+- Payment reminders.
+- Attachments.
+
+Invoice statuses should support a controlled lifecycle, including:
+
+Draft → Approved where required → Issued → Partially Paid → Paid.
+
+Overdue status should be determined from the due date and outstanding amount.
+
+Cancellation and credit-note actions must preserve proper accounting treatment and audit history.
+
+Generate professional invoice documents.
+
+Do not mark an invoice as paid without an actual recorded payment allocation or an authorised adjustment.
+
+---
+
+# 14. PAYABLES AND EXPENSE MANAGEMENT
+
+Support:
+- Supplier records.
+- Supplier bills.
+- General business expenses.
+- Recurring expenses.
+- Payment schedules.
+- Partial payments.
+- Full payments.
+- Supplier credit notes.
+- Expense categories.
+- Receipts.
+- Supporting documents.
+- Approval workflows.
+- Supplier statements.
+- Accounts payable ageing.
+- Payment histories.
+
+Correctly distinguish:
+- Operating expenses.
+- Inventory purchases.
+- Asset acquisitions.
+- Prepayments.
+- Loan repayments.
+- Owner withdrawals.
+- Other appropriate financial classifications.
+
+Do not treat every cash outflow as an expense.
+
+Every financial transaction must use the correct accounting treatment.
+
+---
+
+# 15. CUSTOMER AND SUPPLIER MANAGEMENT
+
+Build a central business contact directory.
+
+Customer information may include:
+- Customer name.
+- Contact information.
+- Business information.
+- Address.
+- Credit terms.
+- Credit limit.
+- Outstanding balance.
+- Transaction history.
+- Payment history.
+- Notes.
+- Supporting documents.
+
+Supplier information may include:
+- Supplier name.
+- Contact information.
+- Business details.
+- Address.
+- Payment terms.
+- Outstanding balance.
+- Purchase and bill history.
+- Payment history.
+- Notes.
+- Attachments.
+
+Provide search, filtering, sorting and record histories.
+
+This is not intended to become a full marketing CRM at launch.
+
+---
+
+# 16. INVENTORY ACCOUNTING AND EXTERNAL INTEGRATIONS
+
+Business Finance OS must support inventory-related financial accounting.
+
+Do not build a complete POS or warehouse management platform.
+
+Support:
+- Inventory asset accounts.
+- Cost of Goods Sold accounting.
+- Inventory valuation integration.
+- Stock adjustment journals.
+- Inventory-related financial reporting.
+- Inventory-to-ledger reconciliation.
+- FIFO valuation support.
+- Weighted-average valuation support.
+- External inventory system integration.
+
+Inventory valuation methods must be configured according to the applicable accounting policy.
+
+## SAMTILL POS INTEGRATION
+
+SamTill POS is a separate SamTeck Digital product.
+
+Design an integration layer that can receive authorised events from SamTill.
+
+Relevant event examples:
+- Sales completed.
+- Sales refunded.
+- Payments received.
+- Inventory movements.
+- Cost information.
+- Branch identification.
+
+Validate each incoming event.
+
+Support:
+- Secure API authentication.
+- Source references.
+- Idempotency keys.
+- Duplicate detection.
+- Event validation.
+- Error logging.
+- Retry handling.
+- Reconciliation.
+- Integration status monitoring.
+
+An incoming event must not be posted twice.
+
+A failed integration must be visible to authorised administrators.
+
+Business Finance OS must remain fully usable without SamTill.
+
+Also prepare an extensible architecture for other POS systems, e-commerce platforms and inventory services.
+
+Do not pretend that an integration is operational until credentials, endpoints, testing and successful data exchange have been completed.
+
+---
+
+# 17. FINANCIAL REPORTING AND BUSINESS INTELLIGENCE
+
+Build a professional reporting centre.
+
+Reports should include:
+- Profit and Loss.
+- Balance Sheet.
+- Cash Flow Statement.
+- Trial Balance.
+- General Ledger.
+- Revenue analysis.
+- Expense analysis.
+- Gross profit analysis.
+- Net profit analysis.
+- Customer balances.
+- Supplier balances.
+- Receivables ageing.
+- Payables ageing.
+- Branch comparisons.
+- Budget versus actual.
+
+Provide:
+- Date filters.
+- Branch filters.
+- Account filters.
+- Category filters.
+- Drill-down.
+- Export to PDF.
+- Export to Excel.
+- Export to CSV.
+- Printable report layouts.
+
+Reports must use the actual financial ledger and appropriate reporting calculations.
+
+Ensure that reports respect business, branch and user permissions.
+
+---
+
+# 18. BUDGETING AND CASH-FLOW FORECASTING
+
+Implement budgeting and forecasting foundations.
+
+Support:
+- Annual budgets.
+- Monthly budgets.
+- Branch budgets.
+- Revenue targets.
+- Expense budgets.
+- Budget approvals.
+- Actual-versus-budget analysis.
+- Expected collections.
+- Expected payments.
+- Cash-flow forecasts.
+- Scenario planning.
+- Forecast alerts.
+
+Forecasts must distinguish confirmed financial obligations from estimates.
+
+Display forecast assumptions.
+
+Do not present predictions as guaranteed future results.
+
+---
+
+# 19. MULTI-CURRENCY AND TAX CONFIGURATION
+
+## Multi-currency
+
+Allow each business to configure a base currency.
+
+Support transactions in currencies other than the base currency.
+
+Implement:
+- Transaction currency.
+- Base currency.
+- Exchange rates.
+- Currency conversion.
+- Foreign currency accounts.
+- Realised exchange differences.
+- Unrealised exchange differences where applicable.
+- Appropriate reporting conversions.
+
+Preserve original transaction currency values.
+
+Do not overwrite historical exchange rates when a new rate is entered.
+
+## Tax
+
+Implement configurable:
+- Tax codes.
+- Tax rates.
+- Tax-inclusive and tax-exclusive pricing.
+- Tax ledger accounts.
+- Tax calculations.
+- Tax summaries.
+- Reporting periods.
+- Tax adjustments.
+
+Do not hardcode tax rates as permanent values.
+
+Provide configurable tax settings for different jurisdictions.
+
+Support Ghana-specific configuration where appropriate, but verify current GRA rules and applicable electronic invoicing requirements before claiming regulatory compliance.
+
+---
+
+# 20. USER ROLES, PERMISSIONS AND APPROVALS
+
+Build granular role-based access control.
+
+Suggested role templates:
+
+1. Business Owner.
+2. Finance Manager.
+3. Accountant.
+4. Cashier.
+5. Employee.
+6. Auditor.
+
+Allow business owners to customise permissions.
+
+Permissions should cover actions such as:
+- View financial records.
+- Create transactions.
+- Edit drafts.
+- Submit for approval.
+- Approve transactions.
+- Post journals.
+- Reverse entries.
+- Manage customers.
+- Manage suppliers.
+- Manage branches.
+- View reports.
+- Export financial information.
+- Manage users.
+- Manage accounting settings.
+- Manage subscriptions.
+
+Implement configurable approval thresholds.
+
+Support segregation of duties.
+
+Where configured, prevent a user from approving their own financial transaction.
+
+Support branch-specific permissions.
+
+A user assigned to one branch must not automatically gain access to every other branch.
+
+Enforce permissions on the backend and through PostgreSQL RLS.
+
+Hiding a button in the frontend is not sufficient security.
+
+---
+
+# 21. AI FINANCIAL INTELLIGENCE ASSISTANT
+
+Build an integrated AI Financial Intelligence layer.
+
+It should be available through:
+- A dedicated AI Assistant workspace.
+- Contextual assistance within relevant modules.
+- Financial dashboard insights.
+
+AI should support:
+
+1. Financial questions and answers.
+2. Revenue analysis.
+3. Expense analysis.
+4. Profitability explanations.
+5. Cash-flow intelligence.
+6. Receivables intelligence.
+7. Payables intelligence.
+8. Branch comparisons.
+9. Financial summaries.
+10. Trend identification.
+11. Forecast explanations.
+12. Natural-language report interpretation.
+13. Proactive alerts.
+14. Business performance recommendations.
+
+Example questions:
+
+"How much revenue did my business generate this month?"
+
+"Which branch generated the highest revenue?"
+
+"Why did my profit decrease compared with last month?"
+
+"What are my five largest expenses?"
+
+"Which customers have overdue invoices?"
+
+"Which supplier payments are coming due?"
+
+"How much cash may be available next month?"
+
+"Which expenses have increased unusually?"
+
+## AI SECURITY AND ACCURACY
+
+The AI must only access financial information that the signed-in user is authorised to access.
+
+Do not give the AI unrestricted database access.
+
+Use secure backend services to retrieve scoped financial information.
+
+Authoritative calculations must come from accounting and reporting services.
+
+The AI must:
+- Never invent figures.
+- Never fabricate transactions.
+- Distinguish actual data from forecasts.
+- Identify incomplete data.
+- Explain assumptions.
+- Reference supporting financial records or reports where possible.
+- Respect branch restrictions.
+- Respect business isolation.
+- Avoid exposing confidential information.
+
+The AI must not independently post journals, issue payments, delete records or make irreversible financial changes.
+
+Any consequential action must require explicit authorised human approval.
+
+Use a provider-independent AI service architecture.
+
+Store AI API credentials securely on the server.
+
+Implement usage controls and appropriate request limits.
+
+---
+
+# 22. NOTIFICATIONS AND ACTIVITY CENTRE
+
+Build a central notification and activity system.
+
+Relevant events include:
+- Invoice issued.
+- Invoice approaching due date.
+- Invoice overdue.
+- Payment received.
+- Supplier bill due.
+- Expense submitted.
+- Approval requested.
+- Approval completed.
+- Reconciliation exception.
+- Budget warning.
+- Integration failure.
+- Unusual account activity.
+- Accounting period closing.
+- User invitation.
+- Security event.
+
+Support:
+- In-app notifications.
+- Notification history.
+- Read and unread status.
+- User notification preferences.
+- Relevant email/SMS integration points.
+
+Do not claim email or SMS delivery unless a real provider has been configured and the delivery result is confirmed.
+
+Use the notification centre for genuine system events, not random generated activity.
+
+---
+
+# 23. DOCUMENT MANAGEMENT
+
+Support secure attachments for:
+- Invoices.
+- Supplier bills.
+- Receipts.
+- Bank statements.
+- Payment confirmations.
+- Financial supporting documents.
+- Other business records.
+
+Use Supabase Storage or another approved secure storage service.
+
+Implement:
+- Business-scoped storage paths.
+- Appropriate access policies.
+- File type validation.
+- File size validation.
+- Secure downloads.
+- Attachment metadata.
+- Record associations.
+- Upload and processing status.
+
+Do not make private financial documents publicly accessible.
+
+---
+
+# 24. FINANCIAL PERIOD CLOSING
+
+Build a controlled accounting period close workflow.
+
+Include:
+1. Review outstanding transactions.
+2. Review receivables.
+3. Review payables.
+4. Reconcile financial accounts.
+5. Review inventory valuation.
+6. Review fixed assets and depreciation.
+7. Review accruals and prepayments.
+8. Review applicable tax records.
+9. Generate Trial Balance.
+10. Generate financial statements.
+11. Review exceptions.
+12. Obtain required approval.
+13. Lock the period.
+
+Locked periods must reject unauthorised backdated posting.
+
+Reopening a period must require explicit authorised action and an audit record.
+
+---
+
+# 25. SAMTECK PLATFORM ADMINISTRATION
+
+Build a separate platform-level administration area.
+
+This is for authorised SamTeck Digital platform administrators.
+
+It should support:
+- Business account administration.
+- Subscription management.
+- Plan configuration.
+- Trial management.
+- Platform usage monitoring.
+- Integration monitoring.
+- System health monitoring.
+- Support administration.
+- Technical error monitoring.
+- Account suspension and reactivation.
+- Platform-wide operational reports.
+
+Keep platform administration separate from customer business administration.
+
+Platform administrators must not automatically receive unrestricted access to customer financial records.
+
+Any exceptional support access to sensitive customer information must be specifically authorised, limited, logged and auditable.
+
+---
+
+# 26. SUBSCRIPTION AND BILLING FOUNDATION
+
+Prepare the application for commercial SaaS subscriptions.
+
+Proposed plan structure:
+
+- Starter.
+- Growth.
+- Professional.
+- Enterprise.
+
+The proposed subscription prices are commercial hypotheses and must not be hardcoded as permanent pricing.
+
+Create configurable subscription plans.
+
+Support:
+- Monthly billing.
+- Annual billing.
+- Trial periods.
+- Subscription status.
+- Plan limits.
+- User limits.
+- Branch limits.
+- Feature access.
+- AI usage allowances.
+- Storage limits.
+- Transaction limits where appropriate.
+- Upgrade and downgrade workflows.
+- Expiry handling.
+- Grace periods.
+- Billing history.
+
+The subscription architecture must allow integration with an approved payment gateway later.
+
+Do not simulate successful subscription payments.
+
+---
+
+# 27. SECURITY AND DATA PROTECTION
+
+Security is a fundamental requirement.
+
+Implement:
+
+- Supabase authentication.
+- PostgreSQL RLS.
+- Business-level data isolation.
+- Branch-level data access control.
+- Server-side authorisation.
+- Secure API endpoints.
+- Input validation.
+- Output validation.
+- Protection against SQL injection.
+- Protection against common web vulnerabilities.
+- Secure session handling.
+- Secure file storage.
+- Audit logging.
+- Rate limiting where appropriate.
+- Secret management.
+- Error handling that does not expose sensitive information.
+
+Never put secret keys, service-role keys, private AI credentials or payment credentials in frontend code.
+
+Use environment variables and server-side secret management.
+
+The Supabase service-role key must never be exposed to the browser.
+
+Implement least-privilege access.
+
+Protect sensitive financial actions with appropriate approval and audit requirements.
+
+Do not rely on frontend route protection as the only security mechanism.
+
+Every sensitive database operation must be checked against the authenticated user's permissions.
+
+---
+
+# 28. DATABASE DESIGN REQUIREMENTS
+
+Design a relational PostgreSQL schema.
+
+Use appropriate foreign keys, unique constraints, indexes, checks and transactional operations.
+
+The schema must support at least the following logical entities:
+
+- profiles
+- businesses
+- business_memberships
+- branches
+- branch_memberships
+- roles
+- permissions
+- role_permissions
+- membership_roles
+- chart_of_accounts
+- financial_accounts
+- accounting_periods
+- journal_entries
+- journal_lines
+- customers
+- suppliers
+- quotations
+- invoices
+- invoice_items
+- customer_payments
+- payment_allocations
+- supplier_bills
+- supplier_bill_items
+- expenses
+- expense_categories
+- supplier_payments
+- cash_transactions
+- bank_statement_imports
+- bank_statement_lines
+- reconciliation_sessions
+- reconciliation_matches
+- budgets
+- budget_lines
+- inventory_integrations
+- integration_events
+- documents
+- notifications
+- approvals
+- approval_actions
+- audit_logs
+- subscriptions
+- subscription_plans
+- ai_usage_records
+
+Add additional tables where necessary.
+
+Do not force unrelated records into one oversized table.
+
+Use clear relationships.
+
+Add created_at and updated_at where appropriate.
+
+Use created_by, business_id, branch_id and source references where appropriate.
+
+Use unique idempotency constraints for integration events and other duplicate-sensitive financial operations.
+
+Make audit records immutable through appropriate database and application controls.
+
+Do not store sensitive credentials as ordinary business records.
+
+Provide versioned database migrations.
+
+Document the schema and relationships.
+
+---
+
+# 29. DATA INTEGRITY AND FINANCIAL TRANSACTION PROCESSING
+
+All important financial operations must be reliable.
+
+Implement database transactions for operations that must succeed or fail together.
+
+Examples include:
+- Posting a journal.
+- Recording an invoice payment.
+- Allocating a payment.
+- Recording a supplier payment.
+- Transferring money between accounts.
+- Posting a POS sales event.
+- Reversing a posted transaction.
+
+A financial transaction must not be partially posted.
+
+Use idempotency keys for external event processing.
+
+Prevent duplicate financial postings.
+
+Validate:
+- Business ownership.
+- Branch ownership.
+- Account validity.
+- Currency compatibility.
+- Debit and credit equality.
+- Accounting period status.
+- User permissions.
+- Approval status.
+- Transaction status.
+- Available source references.
+
+Implement safe retry behaviour.
+
+A retry must not create another copy of an already successful financial transaction.
+
+---
+
+# 30. CHARTS AND VISUAL ANALYTICS
+
+Use Apache ECharts.
+
+Implement professional financial visualisations.
+
+Recommended charts:
+
+- Line charts: revenue and expense trends.
+- Bar charts: financial comparisons.
+- Donut charts: expense categories.
+- Area charts: cash-flow trends.
+- Stacked bar charts: branch performance.
+- Waterfall charts: profit and loss analysis.
+- Gauge charts: budget utilisation.
+- Heatmaps: financial activity patterns.
+- Scatter plots: financial analysis.
+- Financial tables: detailed records.
+
+Chart requirements:
+- Actual backend data.
+- Date filters.
+- Branch filters.
+- Tooltips.
+- Drill-down.
+- Responsive behaviour.
+- Accessible labels.
+- Export functionality where appropriate.
+- Subtle animation.
+- Clear positive and negative indicators.
+
+Do not use hardcoded production chart datasets.
+
+For businesses without financial history, display a clear empty state instead of fictional results.
+
+---
+
+# 31. SEARCH, FILTERING AND DATA MANAGEMENT
+
+Provide a consistent search and filtering experience.
+
+Support relevant searches across:
+- Customers.
+- Suppliers.
+- Invoices.
+- Expenses.
+- Financial accounts.
+- Transactions.
+- Documents.
+- Reports.
+
+Provide appropriate filtering and sorting.
+
+Use server-side pagination for large datasets.
+
+Avoid downloading an entire business ledger to the frontend just to filter a table.
+
+Provide clear empty states, loading states and error messages.
+
+---
+
+# 32. TESTING AND QUALITY ASSURANCE
+
+Testing is mandatory.
+
+Do not claim that the application is production-ready merely because it builds successfully.
+
+Create a proper testing strategy.
+
+## Unit tests
+
+Test:
+- Financial calculations.
+- Currency conversions.
+- Tax calculations.
+- Debit and credit validation.
+- Invoice calculations.
+- Payment allocation.
+- Ageing calculations.
+- Permission evaluation.
+
+## Integration tests
+
+Test:
+- Authentication.
+- Business onboarding.
+- Database persistence.
+- Journal posting.
+- Invoice creation.
+- Payment allocation.
+- Supplier payment.
+- Reconciliation.
+- Branch isolation.
+- Realtime updates.
+- Document access.
+
+## Security tests
+
+Test:
+- Cross-business data access.
+- Cross-branch access.
+- Unauthorised financial posting.
+- Privilege escalation.
+- Unauthorised approvals.
+- Sensitive file access.
+- Exposed secrets.
+- Invalid API requests.
+
+## Accounting tests
+
+Verify:
+- Every posted journal balances.
+- Trial Balance balances.
+- Financial statements reconcile with ledger data.
+- Payment allocations do not exceed permitted amounts.
+- Reversals preserve audit history.
+- Transfers do not create artificial revenue or expenses.
+- Inter-branch movements do not inflate consolidated performance.
+- Duplicate integrations do not duplicate entries.
+
+## End-to-end tests
+
+Test complete business workflows from the user interface through the backend.
+
+Include failure scenarios, not only successful operations.
+
+Never mark a test as passed without actually executing it.
+
+---
+
+# 33. DEVELOPMENT EXECUTION STRATEGY
+
+Build this application in controlled phases.
+
+Do not attempt to generate an enormous, unverified application in one uncontrolled operation.
+
+Follow this development order.
+
+## PHASE 1 — FOUNDATION
+
+Build:
+- Project structure.
+- Design system.
+- Application shell.
+- Supabase connection.
+- Authentication.
+- Business onboarding.
+- Business workspaces.
+- Branch architecture.
+- User membership.
+- Roles and permissions.
+- Initial database migrations.
+- RLS policies.
+
+Acceptance criteria:
+A user can register, log in, create a business workspace, complete basic onboarding, create or manage branches and access only authorised records.
+
+## PHASE 2 — ACCOUNTING ENGINE
+
+Build:
+- Chart of Accounts.
+- Accounting periods.
+- Journal engine.
+- Journal validation.
+- General Ledger.
+- Trial Balance.
+- Audit trail.
+- Reversal and adjustment workflows.
+
+Acceptance criteria:
+A valid financial transaction can be posted securely, produces balanced journal entries and appears correctly in the General Ledger and Trial Balance.
+
+## PHASE 3 — FINANCIAL OPERATIONS
+
+Build:
+- Customers.
+- Suppliers.
+- Invoices.
+- Payments.
+- Receivables.
+- Supplier bills.
+- Expenses.
+- Payables.
+- Cash accounts.
+- Banking.
+- Reconciliation.
+
+Acceptance criteria:
+Users can complete real end-to-end financial workflows and verify their effects in the ledger.
+
+## PHASE 4 — COMMAND CENTRE AND REPORTING
+
+Build:
+- Financial Command Centre.
+- Financial KPIs.
+- Financial statements.
+- Apache ECharts visualisations.
+- Branch reports.
+- Search and filters.
+- Export functionality.
+
+Acceptance criteria:
+All figures are calculated from actual authorised backend records and can be traced to their supporting transactions.
+
+## PHASE 5 — AI AND INTELLIGENCE
+
+Build:
+- AI service architecture.
+- Financial Q&A.
+- Financial summaries.
+- Expense analysis.
+- Branch comparisons.
+- Cash-flow intelligence.
+- Forecast explanations.
+- Usage controls.
+
+Acceptance criteria:
+The AI produces answers based on verified financial data and respects the user's permissions.
+
+## PHASE 6 — ADVANCED FEATURES AND INTEGRATIONS
+
+Build:
+- Budgeting.
+- Forecasting.
+- Inventory accounting integrations.
+- SamTill integration foundation.
+- External integration monitoring.
+- Advanced approvals.
+- Multi-branch reporting improvements.
+- Subscription foundations.
+
+Acceptance criteria:
+Integrations are authenticated, traceable, idempotent and tested. Unsupported integrations are clearly identified as pending.
+
+## PHASE 7 — PRODUCTION READINESS
+
+Complete:
+- Security review.
+- Accounting validation.
+- Automated tests.
+- Performance optimisation.
+- Database backup and recovery strategy.
+- Error monitoring.
+- Accessibility review.
+- Deployment configuration.
+- Operational documentation.
+
+Acceptance criteria:
+The application passes agreed tests and outstanding risks are documented before being used with real customer financial records.
+
+---
+
+# 34. DEVELOPMENT RULES
+
+These rules are mandatory.
+
+1. Build real functionality, not visual placeholders.
+
+2. Do not use mock financial data in production.
+
+3. Do not hardcode dashboard financial values.
+
+4. Do not create fake successful payment transactions.
+
+5. Do not simulate database persistence with browser local storage.
+
+6. Do not use local storage as the source of truth for financial records.
+
+7. Do not expose secret credentials in frontend code.
+
+8. Do not bypass database security.
+
+9. Do not implement accounting calculations only in React components.
+
+10. Do not silently delete posted financial records.
+
+11. Do not duplicate financial transactions during retries.
+
+12. Do not fabricate integration results.
+
+13. Do not create inaccessible buttons or decorative controls that look functional but do nothing.
+
+14. Do not hide backend failures.
+
+15. Do not declare a module complete until its core workflows have been tested.
+
+16. Do not claim real-time functionality without actual live data and event handling.
+
+17. Do not sacrifice accounting accuracy for interface convenience.
+
+18. Do not sacrifice security for faster development.
+
+19. Do not introduce unnecessary features outside the defined product scope.
+
+20. Maintain a consistent, professional interface throughout the application.
+
+When a required external credential or service is unavailable, build the proper integration architecture, explain what is missing and mark the integration as not yet connected.
+
+Never invent credentials or pretend an external service is operational.
+
+---
+
+# 35. PROJECT DOCUMENTATION
+
+Maintain project documentation as development progresses.
+
+Include:
+
+- README.
+- Project architecture.
+- Database schema documentation.
+- Database migration history.
+- Environment variable documentation.
+- Authentication and permission documentation.
+- Accounting engine documentation.
+- API documentation.
+- Integration documentation.
+- Testing instructions.
+- Deployment instructions.
+- Known limitations.
+- Outstanding implementation tasks.
+
+Maintain a DEVELOPMENT_STATUS.md document.
+
+For every phase, record:
+- Completed features.
+- Features in progress.
+- Features not started.
+- Tests executed.
+- Tests passed.
+- Known issues.
+- Required external configuration.
+- Remaining work.
+
+Do not mark incomplete work as completed.
+
+---
+
+# 36. FINAL PRODUCT EXPECTATION
+
+The finished product should feel like a professional commercial financial operating system.
+
+It should combine:
+
+- A polished enterprise interface.
+- Reliable financial operations.
+- Accurate double-entry accounting.
+- Real-time business visibility.
+- Multi-branch management.
+- Strong security.
+- Professional reporting.
+- AI-powered financial intelligence.
+- Extensible integration architecture.
+- Reliable data persistence.
+
+The system must be usable by business owners who are not accountants while also providing sufficient depth for accountants and finance professionals.
+
+The experience must be intuitive without simplifying or compromising the underlying accounting logic.
+
+The product must be expandable and maintainable.
+
+Build the application as a cohesive system, not a collection of disconnected screens.
+
+---
+
+# 37. YOUR FIRST ACTION
+
+Before implementing the entire application, begin by doing the following:
+
+1. Analyse this complete product specification.
+2. Establish the application architecture.
+3. Establish the project folder structure.
+4. Define the initial database schema.
+5. Define the authentication and business membership model.
+6. Define the business and branch isolation strategy.
+7. Define the role and permission architecture.
+8. Define the financial engine architecture.
+9. Establish the professional design system.
+10. Identify any technical conflicts or requirements that need configuration.
+
+Then begin implementing PHASE 1.
+
+Do not start with a static dashboard.
+
+Start with the real application foundation.
+
+Create working database migrations and security policies.
+
+Connect the application to Supabase.
+
+Implement authentication and business onboarding.
+
+Build the professional application shell and the first complete working user journeys.
+
+At the end of each development phase, report what has actually been implemented, what has been tested, what remains incomplete and what is needed to proceed.
+
+If an essential external configuration is missing, ask for the specific information required rather than inventing it.
+
+**The mission is to build Business Finance OS as a serious, secure, real-time and intelligent financial operating system that businesses can genuinely trust.**
+
+Product owner: SamTeck Digital.
+
+Product: Business Finance OS.
+
+Primary brand colour: Dark Forest Green #064E3B.
+
+Begin with Phase 1.
