@@ -444,7 +444,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full">
+        <main className={`flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full ${activeNav !== 'ai' ? 'pb-24' : ''}`}>
           {loadError && (
             <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">
               {loadError}
@@ -565,6 +565,36 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           )}
         </main>
       </div>
+
+      {/* Floating AI Assistant Robot Bubble */}
+      {activeNav !== 'ai' && (
+        <button
+          type="button"
+          onClick={() => {
+            setActiveNav('ai');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          aria-label="Open AI Financial Assistant"
+          title="Ask AI Financial Assistant"
+          className="group fixed bottom-5 right-5 z-40 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B7A53] focus-visible:ring-offset-2 cursor-pointer"
+        >
+          <span className="hidden sm:inline-flex items-center absolute right-full top-1/2 -translate-y-1/2 mr-3 px-3 py-1.5 rounded-full bg-[#032219] text-white text-xs font-semibold shadow-lg border border-emerald-400/30 opacity-0 translate-x-2 pointer-events-none group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 group-focus-visible:translate-x-0 transition-all duration-200 whitespace-nowrap">
+            AI Assistant
+          </span>
+          <span className="relative block h-14 w-14 sm:h-16 sm:w-16 rounded-full overflow-hidden border-2 border-[#0B7A53] bg-[#032219] shadow-[0_8px_24px_rgba(3,34,25,0.38)] ring-4 ring-white/90 transition-transform duration-200 group-hover:scale-105 group-active:scale-95">
+            <img
+              src="/assets/aistudio/robot_db224d58.jpeg"
+              alt="AI Financial Assistant"
+              className="h-full w-full object-cover object-[50%_26%] scale-125"
+              referrerPolicy="no-referrer"
+            />
+          </span>
+          <span
+            aria-hidden="true"
+            className="absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full bg-[#10B981] border-2 border-white"
+          />
+        </button>
+      )}
     </div>
   );
 };
