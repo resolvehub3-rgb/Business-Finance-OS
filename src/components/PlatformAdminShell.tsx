@@ -13,6 +13,7 @@ import {
   History,
   Home,
   LogOut,
+  Mail,
   Menu,
   PlugZap,
   RefreshCw,
@@ -33,6 +34,7 @@ import { downloadCsv, formatDate, formatRelativeTime } from '../lib/format';
 import { BrandMark } from './BrandMark';
 import { EChartBox } from './EChartBox';
 import { AdminBillingPanel } from './admin/AdminBillingPanel';
+import { AdminEnquiriesPanel } from './admin/AdminEnquiriesPanel';
 
 interface PlatformAdminShellProps {
   supabase: SupabaseClient;
@@ -52,6 +54,7 @@ type AdminNav =
   | 'analytics'
   | 'monitoring'
   | 'integrations'
+  | 'enquiries'
   | 'users'
   | 'audit';
 
@@ -278,6 +281,7 @@ export const PlatformAdminShell: React.FC<PlatformAdminShellProps> = ({
     { id: 'analytics', label: 'Platform Analytics', icon: FileBarChart2 },
     { id: 'monitoring', label: 'System Monitoring', icon: Activity },
     { id: 'integrations', label: 'Integrations', icon: PlugZap },
+    { id: 'enquiries', label: 'Enquiries & Leads', icon: Mail },
     { id: 'users', label: 'User Management', icon: Users },
     { id: 'audit', label: 'Audit Logs', icon: History },
   ];
@@ -647,6 +651,10 @@ export const PlatformAdminShell: React.FC<PlatformAdminShellProps> = ({
                 </tbody>
               </table>
             </div>
+          )}
+
+          {activeNav === 'enquiries' && (
+            <AdminEnquiriesPanel supabase={supabase} />
           )}
 
           {activeNav === 'audit' && (

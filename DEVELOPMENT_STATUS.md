@@ -27,6 +27,7 @@ Configure these secrets in your environment (**Settings → Secrets** in AI Stud
 4. `supabase/migrations/0004_storage_realtime.sql` — Private `bfos-documents` storage bucket policies and Supabase Realtime publication.
 5. `supabase/migrations/0005_platform_admin_rls.sql` — Platform Admin management policies for business status updates, branch visibility, and subscriptions (while keeping tenant ledgers isolated).
 6. `supabase/migrations/0006_subscription_entitlement_billing.sql` — Subscription plans, feature entitlements, Enterprise custom overrides, AI credit accounts & activity pricing, Moolre payment transactions & webhook idempotency, lifecycle notifications, atomic RPCs, and hard PostgreSQL enforcement triggers.
+7. `supabase/migrations/0007_marketing_enquiries.sql` — `marketing_enquiries` table for public Contact & Enterprise sales enquiries with strict Super Admin-only RLS (public writes go exclusively through the validated, rate-limited Express API).
 
 ## Phase Progress
 
@@ -37,5 +38,7 @@ Configure these secrets in your environment (**Settings → Secrets** in AI Stud
 - **Phase 5 — AI Intelligence**: Implemented (`server/aiService.ts` + `/api/ai/chat` scoped strictly via caller's Supabase JWT & RLS + `AiAssistantView`, plus atomic AI credit reserve/finalize/refund enforcement).
 - **Phase 6 — Integrations & Governance**: Implemented (`GovernanceView` for Documents, Audit Trail, Tax Codes, SamTill POS webhook foundation; live `PlatformAdminShell` for SamTeck Super Admin oversight).
 - **Phase 7 — Subscription, Billing, Payment & Entitlements**: Implemented (`0006_subscription_entitlement_billing.sql`, `server/subscriptionService.ts`, `src/lib/entitlements.ts` with unit tests, `FeatureGate`, `BillingView`, `AdminBillingPanel`, Moolre checkout/verify/webhook routes, controlled manual verification with mandatory evidence).
+- **Phase 8 — Public Marketing Website & Lead Capture**: Implemented (History API multi-page marketing site: `/`, `/features`, `/solutions`, `/pricing`, `/enterprise`, `/about`, `/contact`, `/faq`, `/legal/*`; live read-only `GET /api/public/plans`; honeypot + rate-limited `POST /api/public/enquiries`; Super Admin `PATCH /api/admin/enquiries/:id` & **Enquiries & Leads** tab; `public/robots.txt`, `public/sitemap.xml`, OG/Twitter/JSON-LD SEO; `?plan=&cycle=` persistence across `/register`, email verification, onboarding, and billing; draft legal policies flagged for counsel review).
 - **Pending External Connections**: Live Bank/Mobile Money provider feeds, Moolre credentials (`MOOLRE_API_USER`, `MOOLRE_API_PUBKEY`, `MOOLRE_ACCOUNT_NUMBER`, `MOOLRE_WEBHOOK_SECRET`), Email/SMS delivery provider, SamTill webhook secret.
+
 

@@ -7,6 +7,7 @@ import { BrandMark } from './BrandMark';
 interface OnboardingWizardProps {
   supabase: SupabaseClient;
   userEmail: string;
+  selectedPlanSummary?: string | null;
   onComplete: (businessId: string) => void;
   onCancel?: () => void;
   onSignOut: () => void;
@@ -15,6 +16,7 @@ interface OnboardingWizardProps {
 export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   supabase,
   userEmail,
+  selectedPlanSummary,
   onComplete,
   onCancel,
   onSignOut,
@@ -161,6 +163,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           </div>
 
           <form onSubmit={handleFinish} className="p-8 space-y-5">
+            {selectedPlanSummary && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-[#064E3B]">
+                Next step after workspace setup: complete subscription checkout for <strong>{selectedPlanSummary}</strong>.
+              </div>
+            )}
+
             {errorMsg && (
               <div
                 role="alert"

@@ -77,6 +77,8 @@ interface WorkspaceShellProps {
   onCreateAnotherBusiness: () => void;
   isPlatformAdmin: boolean;
   onOpenPlatformAdmin?: () => void;
+  initialNav?: NavId;
+  onOpenWebsite?: () => void;
   onSignOut: () => void;
 }
 
@@ -108,9 +110,17 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   onCreateAnotherBusiness,
   isPlatformAdmin,
   onOpenPlatformAdmin,
+  initialNav = 'dashboard',
+  onOpenWebsite,
   onSignOut,
 }) => {
-  const [activeNav, setActiveNav] = useState<NavId>('dashboard');
+  const [activeNav, setActiveNav] = useState<NavId>(initialNav);
+
+  useEffect(() => {
+    if (initialNav === 'billing') {
+      setActiveNav('billing');
+    }
+  }, [initialNav]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedBranchId, setSelectedBranchId] = useState<string | 'all'>('all');
   const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'live' | 'offline'>('connecting');
@@ -179,6 +189,9 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       // Billing service may be awaiting migration 0006; keep core workspace accessible
     }
   }, [supabase, activeBusiness.id]);
+
+  // Keep unused optional callback clean if rendered in future header link
+  void onOpenWebsite;
 
   const loadWorkspaceData = useCallback(async () => {
     setLoadError(null);

@@ -159,6 +159,7 @@ const ALLOWED_MIGRATIONS: Array<{ name: string; title: string }> = [
   { name: '0004_storage_realtime.sql', title: 'Private Storage & Realtime' },
   { name: '0005_platform_admin_rls.sql', title: 'Platform Admin RLS Policies' },
   { name: '0006_subscription_entitlement_billing.sql', title: 'Subscriptions, Entitlements, Payments & AI Credits' },
+  { name: '0007_marketing_enquiries.sql', title: 'Marketing & Enterprise Enquiries' },
 ];
 
 app.get('/api/migrations', (_req, res) => {
@@ -175,6 +176,257 @@ app.get('/api/migrations', (_req, res) => {
     };
   });
   res.json({ migrations: results });
+});
+
+// ============================================================
+// PUBLIC MARKETING ENDPOINTS (read-only live plans + enquiries)
+// ============================================================
+app.get('/api/public/plans', async (_req, res) => {
+  const payCfg = getPaymentProviderConfig();
+  const adminClient = getAdminSupabase();
+  if (!adminClient) {
+    res.status(503).json({
+      available: false,
+      plans: [],
+      activityPricing: [],
+      paymentProviderConfigured: payCfg.configured,
+      paymentProviderName: payCfg.providerName,
+      error: 'Live pricing service requires SUPABASE_SERVICE_ROLE_KEY.',
+    });
+    return;
+  }
+
+  try {
+    const [plansRes, featuresRes, pricingRes] = await Promise.all([
+      adminClient
+        .from('subscription_plans')
+        .select(
+          'id, code, name, description, billing_currency, monthly_price, annual_price, max_users, max_branches, max_transactions_monthly, max_ai_requests_monthly, monthly_ai_credits, storage_limit_mb, is_custom_price, grace_period_days, tier_rank, features, is_active, sort_order'
+        )
+        .eq('is_active', true)
+        .order('sort_order', { ascending: true }),
+      adminClient
+        .from('plan_features')
+        .select('plan_id, feature_code, feature_label, enabled, description'),
+      adminClient
+        .from('ai_activity_pricing')
+        .select('activity_code, display_name, description, credits_cost, is_active')
+        .eq('is_active', true)
+        .order('credits_cost', { ascending: true }),
+    ]);
+
+    if (plansRes.error) {
+      const errCode = (plansRes.error as { code?: string }).code ?? '';
+      const errMsg = plansRes.error.message ?? '';
+      const isLegacySchema =
+        errCode === '42703' ||
+        errCode === 'PGRST204' ||
+        /does not exist|schema cache/i.test(errMsg);
+
+      if (isLegacySchema) {
+        // Fallback for databases still on migrations 0001–0005 (before 0006_subscription_entitlement_billing.sql)
+        const legacyRes = await adminClient
+          .from('subscription_plans')
+          .select(
+            'id, code, name, description, billing_currency, monthly_price, annual_price, max_users, max_branches, max_ai_requests_monthly, storage_limit_mb, features, is_active, sort_order'
+          )
+          .eq('is_active', true)
+          .order('sort_order', { ascending: true });
+
+        if (!legacyRes.error) {
+          const legacyPlans = (legacyRes.data ?? []).map((p, idx) => ({
+            ...p,
+            max_transactions_monthly: null,
+            monthly_ai_credits: p.max_ai_requests_monthly ?? null,
+            is_custom_price: p.monthly_price === null && p.annual_price === null,
+            grace_period_days: 7,
+            tier_rank: Number.isFinite(Number(p.sort_order)) ? Number(p.sort_order) : idx,
+            features: (p.features && typeof p.features === 'object' ? p.features : {}) as Record<string, boolean>,
+            plan_features: [],
+          }));
+
+          res.json({
+            available: legacyPlans.length > 0,
+            plans: legacyPlans,
+            activityPricing: [],
+            paymentProviderConfigured: payCfg.configured,
+            paymentProviderName: payCfg.providerName,
+            ...(legacyPlans.length === 0
+              ? {
+                  error:
+                    'Subscription plans are currently being finalized. Please contact SamTeck Digital for current pricing.',
+                }
+              : {}),
+          });
+          return;
+        }
+      }
+
+      console.error('[GET /api/public/plans] Database error:', errMsg);
+      res.status(200).json({
+        available: false,
+        plans: [],
+        activityPricing: [],
+        paymentProviderConfigured: payCfg.configured,
+        paymentProviderName: payCfg.providerName,
+        error: 'Subscription plans are currently being finalized. Please contact SamTeck Digital for current pricing.',
+      });
+      return;
+    }
+
+    const featuresByPlan = new Map<string, Record<string, boolean>>();
+    const labelsByPlan = new Map<string, Array<{ code: string; label: string; enabled: boolean; description: string | null }>>();
+    for (const row of featuresRes.error ? [] : (featuresRes.data ?? [])) {
+      const pid = String(row.plan_id);
+      const map = featuresByPlan.get(pid) ?? {};
+      map[String(row.feature_code)] = Boolean(row.enabled);
+      featuresByPlan.set(pid, map);
+
+      const list = labelsByPlan.get(pid) ?? [];
+      list.push({
+        code: String(row.feature_code),
+        label: String(row.feature_label || row.feature_code),
+        enabled: Boolean(row.enabled),
+        description: row.description ? String(row.description) : null,
+      });
+      labelsByPlan.set(pid, list);
+    }
+
+    const plans = (plansRes.data ?? []).map((p) => {
+      const baseFeatures = (p.features && typeof p.features === 'object' ? p.features : {}) as Record<string, boolean>;
+      const relFeatures = featuresByPlan.get(String(p.id)) ?? {};
+      return {
+        ...p,
+        features: { ...baseFeatures, ...relFeatures },
+        plan_features: labelsByPlan.get(String(p.id)) ?? [],
+      };
+    });
+
+    res.json({
+      available: true,
+      plans,
+      activityPricing: pricingRes.error ? [] : (pricingRes.data ?? []),
+      paymentProviderConfigured: payCfg.configured,
+      paymentProviderName: payCfg.providerName,
+    });
+  } catch (err) {
+    console.error('Public plans lookup failed:', err);
+    res.status(500).json({
+      available: false,
+      plans: [],
+      activityPricing: [],
+      paymentProviderConfigured: payCfg.configured,
+      paymentProviderName: payCfg.providerName,
+      error: 'Unable to load live subscription plans right now.',
+    });
+  }
+});
+
+// Simple sliding-window in-memory rate limiter for public enquiry submissions
+const enquiryRateHits = new Map<string, number[]>();
+const ENQUIRY_WINDOW_MS = 10 * 60 * 1000;
+const ENQUIRY_MAX_PER_WINDOW = 8;
+
+function checkEnquiryRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const prev = (enquiryRateHits.get(ip) ?? []).filter((ts) => now - ts < ENQUIRY_WINDOW_MS);
+  if (prev.length >= ENQUIRY_MAX_PER_WINDOW) {
+    enquiryRateHits.set(ip, prev);
+    return false;
+  }
+  prev.push(now);
+  enquiryRateHits.set(ip, prev);
+  if (enquiryRateHits.size > 5000) {
+    for (const [k, v] of enquiryRateHits.entries()) {
+      if (v.every((ts) => now - ts >= ENQUIRY_WINDOW_MS)) enquiryRateHits.delete(k);
+    }
+  }
+  return true;
+}
+
+const publicEnquirySchema = z.object({
+  enquiryType: z.enum(['contact', 'enterprise']).default('contact'),
+  fullName: z.string().trim().min(2, 'Please enter your full name.').max(120),
+  businessName: z.string().trim().max(160).optional().nullable(),
+  email: z.string().trim().email('Please enter a valid email address.').max(160),
+  phone: z.string().trim().max(40).optional().nullable(),
+  subject: z.string().trim().max(180).optional().nullable(),
+  industry: z.string().trim().max(120).optional().nullable(),
+  estimatedBranches: z.coerce.number().int().min(0).max(10000).optional().nullable(),
+  estimatedUsers: z.coerce.number().int().min(0).max(100000).optional().nullable(),
+  requirements: z.string().trim().max(1500).optional().nullable(),
+  message: z.string().trim().min(10, 'Please provide at least 10 characters describing your enquiry.').max(4000),
+  sourcePath: z.string().trim().max(120).optional(),
+  websiteUrl: z.string().max(200).optional(), // Honeypot spam trap
+});
+
+app.post('/api/public/enquiries', async (req, res) => {
+  const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+  if (!checkEnquiryRateLimit(clientIp)) {
+    res.status(429).json({ error: 'Too many submissions. Please wait a few minutes and try again.' });
+    return;
+  }
+
+  const parsed = publicEnquirySchema.safeParse(req.body);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0]?.message || 'Please check the form fields and try again.';
+    res.status(400).json({ error: firstIssue, details: parsed.error.flatten() });
+    return;
+  }
+
+  // Silently discard obvious automated bot submissions hitting the hidden honeypot field
+  if (parsed.data.websiteUrl && parsed.data.websiteUrl.trim().length > 0) {
+    res.status(400).json({ error: 'Unable to submit enquiry. Please reload the page and try again.' });
+    return;
+  }
+
+  const adminClient = getAdminSupabase();
+  if (!adminClient) {
+    res.status(503).json({ error: 'Enquiry submission service is temporarily unavailable.' });
+    return;
+  }
+
+  try {
+    const { data, error } = await adminClient
+      .from('marketing_enquiries')
+      .insert({
+        enquiry_type: parsed.data.enquiryType,
+        full_name: parsed.data.fullName,
+        business_name: parsed.data.businessName || null,
+        email: parsed.data.email.toLowerCase(),
+        phone: parsed.data.phone || null,
+        subject: parsed.data.subject || (parsed.data.enquiryType === 'enterprise' ? 'Enterprise Quotation Request' : null),
+        industry: parsed.data.industry || null,
+        estimated_branches: parsed.data.estimatedBranches ?? null,
+        estimated_users: parsed.data.estimatedUsers ?? null,
+        requirements: parsed.data.requirements || null,
+        message: parsed.data.message,
+        source_path: parsed.data.sourcePath || (parsed.data.enquiryType === 'enterprise' ? '/enterprise' : '/contact'),
+        status: 'new',
+      })
+      .select('id, created_at')
+      .single();
+
+    if (error || !data) {
+      const missingTable = error?.message?.includes('marketing_enquiries') || error?.code === '42P01';
+      res.status(missingTable ? 503 : 500).json({
+        error: missingTable
+          ? 'Enquiry storage is not initialized yet. Please apply migration 0007_marketing_enquiries.sql in Supabase.'
+          : 'Could not save your enquiry. Please try again later.',
+      });
+      return;
+    }
+
+    res.status(201).json({
+      ok: true,
+      id: data.id,
+      reference: `ENQ-${String(data.id).slice(0, 8).toUpperCase()}`,
+      createdAt: data.created_at,
+    });
+  } catch (err) {
+    console.error('Public enquiry error:', err);
+    res.status(500).json({ error: 'An unexpected error occurred while submitting your enquiry.' });
+  }
 });
 
 // Authenticated, RLS-scoped AI Financial Intelligence Assistant
@@ -1291,6 +1543,50 @@ app.post('/api/admin/lifecycle/run', async (req, res) => {
     return;
   }
   res.json(data);
+});
+
+// Super Admin: Update Contact / Enterprise Enquiry status and internal notes
+app.patch('/api/admin/enquiries/:id', async (req, res) => {
+  const auth = await authenticateBearer(req, res);
+  if (!auth) return;
+
+  if (!(await verifyPlatformAdmin(auth.adminClient, auth.user.id))) {
+    res.status(403).json({ error: 'Super Admin access required.' });
+    return;
+  }
+
+  const enquiryId = String(req.params.id || '');
+  if (!z.string().uuid().safeParse(enquiryId).success) {
+    res.status(400).json({ error: 'Valid enquiry ID required.' });
+    return;
+  }
+
+  const parsed = z.object({
+    status: z.enum(['new', 'contacted', 'qualified', 'closed', 'spam']),
+    adminNotes: z.string().max(2000).optional().nullable(),
+  }).safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid enquiry update payload.' });
+    return;
+  }
+
+  const { data, error } = await auth.adminClient
+    .from('marketing_enquiries')
+    .update({
+      status: parsed.data.status,
+      admin_notes: parsed.data.adminNotes ?? null,
+      handled_by: auth.user.id,
+    })
+    .eq('id', enquiryId)
+    .select('*')
+    .single();
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+  res.json({ ok: true, enquiry: data });
 });
 
 // SamTill POS Integration Webhook Endpoint (authenticated, idempotent, honest status)
