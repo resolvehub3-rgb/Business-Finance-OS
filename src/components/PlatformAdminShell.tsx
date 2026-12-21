@@ -32,6 +32,7 @@ import type {
 import { downloadCsv, formatDate, formatRelativeTime } from '../lib/format';
 import { BrandMark } from './BrandMark';
 import { EChartBox } from './EChartBox';
+import { AdminBillingPanel } from './admin/AdminBillingPanel';
 
 interface PlatformAdminShellProps {
   supabase: SupabaseClient;
@@ -112,12 +113,6 @@ export const PlatformAdminShell: React.FC<PlatformAdminShellProps> = ({
   const [integrationEvents, setIntegrationEvents] = useState<IntegrationEventRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
 
-  // New subscription plan form
-  const [planCode, setPlanCode] = useState('');
-  const [planName, setPlanName] = useState('');
-  const [planMonthly, setPlanMonthly] = useState('');
-  const [planMaxBranches, setPlanMaxBranches] = useState('');
-  const [planMaxUsers, setPlanMaxUsers] = useState('');
   const [busy, setBusy] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -181,7 +176,7 @@ export const PlatformAdminShell: React.FC<PlatformAdminShellProps> = ({
     void loadData();
   }, [loadData]);
 
-  const activeSubsCount = subscriptions.filter((s) => ['active', 'trialing'].includes(s.status)).length;
+  const activeSubsCount = subscriptions.filter((s) => ['active', 'trialing', 'renewal_due', 'grace_period'].includes(s.status)).length;
   const failedEvents = integrationEvents.filter((e) => e.status === 'failed');
 
   const industryDistribution = useMemo(() => {
@@ -253,35 +248,6 @@ export const PlatformAdminShell: React.FC<PlatformAdminShellProps> = ({
         type: 'error',
         text: err instanceof Error ? err.message : 'Unable to update business status. Ensure RLS migration 0005 is applied.',
       });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleCreatePlan = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const { error } = await supabase.from('subscription_plans').insert({
-        code: planCode.trim().toLowerCase(),
-        name: planName.trim(),
-        monthly_price: planMonthly ? Number(planMonthly) : null,
-        max_branches: planMaxBranches ? Number(planMaxBranches) : null,
-        max_users: planMaxUsers ? Number(planMaxUsers) : null,
-        billing_currency: 'GHS',
-        is_active: true,
-      });
-      if (error) throw error;
-      setPlanCode('');
-      setPlanName('');
-      setPlanMonthly('');
-      setPlanMaxBranches('');
-      setPlanMaxUsers('');
-      setFeedback({ type: 'success', text: 'Subscription plan created.' });
-      await loadData();
-    } catch (err) {
-      setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Failed to create plan.' });
     } finally {
       setBusy(false);
     }
@@ -536,6 +502,7 @@ export const PlatformAdminShell: React.FC<PlatformAdminShellProps> = ({
                       { label: 'Database (Supabase)', ok: config.supabaseConfigured },
                       { label: 'API Services (/api/health)', ok: healthStatus === 'ok' },
                       { label: 'AI Intelligence (Gemini)', ok: config.aiConfigured },
+                      { label: `Payment Gateway (${config.paymentProviderName || 'Moolre'})`, ok: Boolean(config.paymentProviderConfigured) },
                       { label: 'SamTill Webhook', ok: config.samtillWebhookConfigured },
                       { label: 'Service Role Configured', ok: config.supabaseServiceRoleConfigured },
                     ].map((s) => (
@@ -615,53 +582,11 @@ export const PlatformAdminShell: React.FC<PlatformAdminShellProps> = ({
           )}
 
           {activeNav === 'subscriptions' && (
-            <div className="space-y-6">
-              <form onSubmit={handleCreatePlan} className="bg-white border border-[#DDE4E0] rounded-xl p-6 space-y-4">
-                <h2 className="font-display text-base font-bold text-[#080B09]">Configure Subscription Plan</h2>
-                <div className="grid sm:grid-cols-5 gap-3">
-                  <input required value={planCode} onChange={(e) => setPlanCode(e.target.value)} placeholder="Code (e.g. starter)" className="px-3 py-2 rounded-lg border border-[#DDE4E0] text-sm font-mono" />
-                  <input required value={planName} onChange={(e) => setPlanName(e.target.value)} placeholder="Plan Name" className="px-3 py-2 rounded-lg border border-[#DDE4E0] text-sm" />
-                  <input type="number" step="0.01" min="0" value={planMonthly} onChange={(e) => setPlanMonthly(e.target.value)} placeholder="Monthly GHS" className="px-3 py-2 rounded-lg border border-[#DDE4E0] text-sm tabular-nums" />
-                  <input type="number" min="1" value={planMaxBranches} onChange={(e) => setPlanMaxBranches(e.target.value)} placeholder="Max Branches" className="px-3 py-2 rounded-lg border border-[#DDE4E0] text-sm tabular-nums" />
-                  <input type="number" min="1" value={planMaxUsers} onChange={(e) => setPlanMaxUsers(e.target.value)} placeholder="Max Users" className="px-3 py-2 rounded-lg border border-[#DDE4E0] text-sm tabular-nums" />
-                </div>
-                <button type="submit" disabled={busy} className="px-5 py-2 rounded-lg bg-[#064E3B] text-white text-xs font-semibold cursor-pointer">
-                  Add Plan
-                </button>
-              </form>
-
-              <div className="bg-white border border-[#DDE4E0] rounded-xl overflow-hidden">
-                <div className="px-6 py-4 border-b border-[#DDE4E0] font-display text-base font-bold text-[#080B09]">
-                  Configured Plans ({plans.length}) · Active Subscriptions ({subscriptions.length})
-                </div>
-                {plans.length === 0 ? (
-                  <div className="p-10 text-center text-sm text-[#5A6761]">No subscription plans configured yet. Prices are never hardcoded.</div>
-                ) : (
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-[#F2F5F3] text-[#4B5852] border-b border-[#DDE4E0]">
-                      <tr>
-                        <th className="px-5 py-3">Plan</th>
-                        <th className="px-5 py-3">Code</th>
-                        <th className="px-5 py-3">Monthly Price</th>
-                        <th className="px-5 py-3">Limits</th>
-                        <th className="px-5 py-3">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#EEF2F0]">
-                      {plans.map((p) => (
-                        <tr key={p.id}>
-                          <td className="px-5 py-3 font-semibold text-[#080B09]">{p.name}</td>
-                          <td className="px-5 py-3 font-mono">{p.code}</td>
-                          <td className="px-5 py-3 tabular-nums">{p.monthly_price !== null ? `${p.billing_currency} ${Number(p.monthly_price).toFixed(2)}` : 'Custom'}</td>
-                          <td className="px-5 py-3 text-[#4B5852]">{p.max_branches ?? '∞'} branches · {p.max_users ?? '∞'} users</td>
-                          <td className="px-5 py-3 font-semibold text-[#064E3B]">{p.is_active ? 'Active' : 'Inactive'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            </div>
+            <AdminBillingPanel
+              supabase={supabase}
+              businesses={businesses}
+              onRefreshParent={loadData}
+            />
           )}
 
           {activeNav === 'monitoring' && (
@@ -670,6 +595,7 @@ export const PlatformAdminShell: React.FC<PlatformAdminShellProps> = ({
               <div className="flex justify-between py-2 border-b border-[#EEF2F0]"><span>Supabase Project Connection</span><span className="font-semibold text-[#064E3B]">{config.supabaseConfigured ? 'Connected' : 'Missing'}</span></div>
               <div className="flex justify-between py-2 border-b border-[#EEF2F0]"><span>Service Role Key (Server)</span><span className="font-semibold">{config.supabaseServiceRoleConfigured ? 'Configured' : 'Missing'}</span></div>
               <div className="flex justify-between py-2 border-b border-[#EEF2F0]"><span>Gemini AI Key (Server)</span><span className="font-semibold">{config.aiConfigured ? 'Configured' : 'Missing'}</span></div>
+              <div className="flex justify-between py-2 border-b border-[#EEF2F0]"><span>Payment Gateway ({config.paymentProviderName || 'Moolre'})</span><span className="font-semibold">{config.paymentProviderConfigured ? 'Configured' : 'Pending Credentials'}</span></div>
               <div className="flex justify-between py-2"><span>SamTill POS Webhook Secret</span><span className="font-semibold">{config.samtillWebhookConfigured ? 'Configured' : 'Not Connected'}</span></div>
             </div>
           )}

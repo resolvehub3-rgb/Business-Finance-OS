@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { Business } from '../../types/domain';
+import type { EntitlementSnapshot } from '../../types/subscription';
 import {
   formatStructuredAsCleanText,
   parseFallbackProseToStructured,
@@ -20,12 +21,16 @@ import {
   sanitizeStructuredResponse,
   type AiFinancialResponse,
 } from '../../lib/aiFormat';
+import { formatDate } from '../../lib/format';
 
 interface AiAssistantViewProps {
   supabase: SupabaseClient;
   business: Business;
   selectedBranchId: string | 'all';
   aiConfigured: boolean;
+  entitlements?: EntitlementSnapshot | null;
+  onOpenBilling?: () => void;
+  onCreditsChanged?: () => Promise<void>;
   initialQuestion?: string | null;
   onClearInitialQuestion?: () => void;
 }
@@ -87,6 +92,9 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
   business,
   selectedBranchId,
   aiConfigured,
+  entitlements,
+  onOpenBilling,
+  onCreditsChanged,
   initialQuestion,
   onClearInitialQuestion,
 }) => {
@@ -96,6 +104,9 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+
+  const credit = entitlements?.aiCredits ?? null;
+  const creditsExhausted = Boolean(credit && credit.totalCredits > 0 && credit.remainingCredits <= 0);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -174,6 +185,9 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
           timestamp: replyTime,
         },
       ]);
+      if (onCreditsChanged) {
+        void onCreditsChanged();
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to reach AI Financial Intelligence service.');
     } finally {
@@ -226,6 +240,11 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
               <ShieldCheck className="h-3.5 w-3.5" />
               {aiConfigured ? 'Live Ledger Analysis Ready' : 'AI service unavailable'}
             </span>
+            {credit && credit.totalCredits > 0 && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono tabular-nums">
+                {credit.remainingCredits} / {credit.totalCredits} AI credits left
+              </span>
+            )}
             <span className="text-emerald-200/60">
               Scope: {selectedBranchId === 'all' ? 'All Authorized Branches' : 'Selected Branch'}
             </span>
@@ -245,6 +264,28 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
           </button>
         )}
       </div>
+
+      {credit && credit.warningLevel && credit.totalCredits > 0 && (
+        <div
+          role="alert"
+          className={`rounded-xl border px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-3 ${
+            credit.warningLevel === '100%'
+              ? 'border-red-200 bg-red-50 text-red-800'
+              : 'border-amber-200 bg-amber-50 text-amber-900'
+          }`}
+        >
+          <span>
+            {credit.warningLevel === '100%'
+              ? `Monthly AI credits exhausted (100%). Resets on ${credit.cycleEnd ? formatDate(credit.cycleEnd) : 'next billing cycle'}. Your accounting records and reports remain fully accessible.`
+              : `Your business has used ${credit.usagePercent}% of its monthly AI credit allowance (${credit.remainingCredits} remaining).`}
+          </span>
+          {onOpenBilling && (
+            <button type="button" onClick={onOpenBilling} className="px-3 py-1.5 rounded-lg bg-[#064E3B] text-white font-semibold cursor-pointer">
+              Manage Plan
+            </button>
+          )}
+        </div>
+      )}
 
       {errorMsg && (
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 flex items-center gap-2">
@@ -467,12 +508,17 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask a question about revenue, cash flow, branches, expenses, or overdue invoices..."
-            className="flex-1 px-4 py-2.5 rounded-lg border border-[#DDE4E0] text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/15 focus:border-[#064E3B]"
+            disabled={creditsExhausted}
+            placeholder={
+              creditsExhausted
+                ? 'Monthly AI credits exhausted — upgrade or wait for renewal date.'
+                : 'Ask a question about revenue, cash flow, branches, expenses, or overdue invoices...'
+            }
+            className="flex-1 px-4 py-2.5 rounded-lg border border-[#DDE4E0] text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/15 focus:border-[#064E3B] disabled:bg-[#F2F5F3]"
           />
           <button
             type="submit"
-            disabled={loading || !input.trim()}
+            disabled={loading || creditsExhausted || !input.trim()}
             className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#064E3B] text-white text-sm font-semibold hover:bg-[#08634A] disabled:opacity-50 cursor-pointer shrink-0"
           >
             <Send className="h-4 w-4" />

@@ -133,7 +133,13 @@ export async function runFinancialIntelligenceQuery(params: {
   question: string;
   context: ScopedFinancialContext;
   history?: AiChatHistoryItem[];
-}): Promise<{ answer: string; structured: AiFinancialResponse; model: string }> {
+}): Promise<{
+  answer: string;
+  structured: AiFinancialResponse;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+}> {
   const ai = getGeminiClient();
   if (!ai) {
     throw new Error('AI service is not configured. Add GEMINI_API_KEY in Settings > Secrets.');
@@ -206,6 +212,13 @@ export async function runFinancialIntelligenceQuery(params: {
     structured = parseFallbackProseToStructured(rawText, fallbackStatus);
   }
 
+  const usageObj = (interaction as unknown as {
+    usage?: { input_tokens?: number; output_tokens?: number; total_input_tokens?: number; total_output_tokens?: number };
+  }).usage;
+
+  const inputTokens = Number(usageObj?.input_tokens ?? usageObj?.total_input_tokens ?? 0);
+  const outputTokens = Number(usageObj?.output_tokens ?? usageObj?.total_output_tokens ?? 0);
+
   const answer = formatStructuredAsCleanText(structured);
-  return { answer, structured, model: 'gemini-helium' };
+  return { answer, structured, model: 'gemini-helium', inputTokens, outputTokens };
 }

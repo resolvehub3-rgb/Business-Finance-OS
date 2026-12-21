@@ -414,6 +414,8 @@ export interface PublicAppConfig {
   supabaseServiceRoleConfigured: boolean;
   aiConfigured: boolean;
   samtillWebhookConfigured: boolean;
+  paymentProviderConfigured: boolean;
+  paymentProviderName: string;
 }
 
 export interface MigrationMeta {

@@ -2,11 +2,15 @@ import React, { useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AlertCircle, Building2, CheckCircle2 } from 'lucide-react';
 import type { Branch, Business } from '../../types/domain';
+import type { EntitlementSnapshot } from '../../types/subscription';
+import { checkResourceLimit } from '../../lib/entitlements';
 
 interface BranchesViewProps {
   supabase: SupabaseClient;
   business: Business;
   branches: Branch[];
+  entitlements?: EntitlementSnapshot | null;
+  onOpenBilling?: () => void;
   onRefresh: () => Promise<void>;
 }
 
@@ -14,6 +18,8 @@ export const BranchesView: React.FC<BranchesViewProps> = ({
   supabase,
   business,
   branches,
+  entitlements,
+  onOpenBilling,
   onRefresh,
 }) => {
   const [name, setName] = useState('');
@@ -23,21 +29,34 @@ export const BranchesView: React.FC<BranchesViewProps> = ({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const branchCheck = checkResourceLimit(entitlements, 'branches', 1);
+
   const handleAddBranch = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setFeedback(null);
     try {
-      const { error } = await supabase.from('branches').insert({
-        business_id: business.id,
-        name: name.trim(),
-        code: code.trim().toUpperCase(),
-        city: city.trim() || null,
-        address: address.trim() || null,
-        is_headquarters: false,
-        status: 'active',
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess.session?.access_token;
+      if (!token) throw new Error('Session expired. Please sign in again.');
+
+      const res = await fetch('/api/branches', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          businessId: business.id,
+          name: name.trim(),
+          code: code.trim().toUpperCase(),
+          city: city.trim() || null,
+          address: address.trim() || null,
+        }),
       });
-      if (error) throw error;
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || 'Unable to create branch.');
+
       setName('');
       setCode('');
       setCity('');
@@ -68,12 +87,30 @@ export const BranchesView: React.FC<BranchesViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-[#080B09]">Branch Management</h1>
-        <p className="text-sm text-[#4B5852] mt-0.5">
-          Manage operational branches under {business.name}. Inter-branch transfers are eliminated during consolidated reporting.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-[#080B09]">Branch Management</h1>
+          <p className="text-sm text-[#4B5852] mt-0.5">
+            Manage operational branches under {business.name}. Inter-branch transfers are eliminated during consolidated reporting.
+          </p>
+        </div>
+        {entitlements && (
+          <div className="px-3 py-1.5 rounded-lg bg-white border border-[#DDE4E0] text-xs font-medium text-[#4B5852]">
+            Branches: <strong className="text-[#080B09] tabular-nums">{entitlements.usage.branchesUsed} / {entitlements.limits.maxBranches ?? 'Custom'}</strong>
+          </div>
+        )}
       </div>
+
+      {!branchCheck.allowed && (
+        <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-3">
+          <span>{branchCheck.reason}</span>
+          {onOpenBilling && (
+            <button type="button" onClick={onOpenBilling} className="px-3 py-1.5 rounded-lg bg-[#064E3B] text-white font-semibold cursor-pointer">
+              Upgrade Plan
+            </button>
+          )}
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -104,7 +141,7 @@ export const BranchesView: React.FC<BranchesViewProps> = ({
           <label className="block text-xs font-medium text-[#4B5852] mb-1">Address</label>
           <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street address" className="w-full px-3 py-2 rounded-lg border border-[#DDE4E0] text-sm" />
         </div>
-        <button type="submit" disabled={busy} className="py-2 px-4 rounded-lg bg-[#064E3B] text-white text-xs font-semibold hover:bg-[#08634A] cursor-pointer">
+        <button type="submit" disabled={busy || !branchCheck.allowed} className="py-2 px-4 rounded-lg bg-[#064E3B] text-white text-xs font-semibold hover:bg-[#08634A] disabled:opacity-50 cursor-pointer">
           Add Branch
         </button>
       </form>

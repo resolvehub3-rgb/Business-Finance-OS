@@ -9,6 +9,20 @@ import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { createServer as createViteServer } from 'vite';
 import { isAiConfigured, runFinancialIntelligenceQuery, type ScopedFinancialContext } from './server/aiService.ts';
+import {
+  getAiActivityCreditCost,
+  getPaymentProviderConfig,
+  initializeMoolreCheckout,
+  resolveServerEntitlements,
+  verifyMoolreSignature,
+  verifyMoolreTransaction,
+} from './server/subscriptionService.ts';
+import {
+  calculateUpgradeProration,
+  classifyAiActivity,
+  getDowngradeWarnings,
+} from './src/lib/entitlements.ts';
+import type { AiActivityCode, BillingCycle, EntitlementSnapshot, SubscriptionPlan } from './src/types/subscription.ts';
 
 function readCliArg(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);
@@ -57,7 +71,14 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '2mb' }));
+app.use(
+  express.json({
+    limit: '2mb',
+    verify: (req, _res, buf) => {
+      (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+    },
+  })
+);
 
 // Simple in-memory sliding window rate limiter for sensitive routes
 const rateBuckets = new Map<string, number[]>();
@@ -103,9 +124,10 @@ function getAdminSupabase() {
   });
 }
 
-// Public runtime configuration (NEVER exposes service role key, Gemini key, or webhook secrets)
+// Public runtime configuration (NEVER exposes service role key, Gemini key, payment secret, or webhook secrets)
 app.get('/api/config/public', (_req, res) => {
   const sb = getSupabaseEnv();
+  const pay = getPaymentProviderConfig();
   res.json({
     supabaseConfigured: sb.configured,
     supabaseUrl: sb.configured ? sb.url : null,
@@ -113,6 +135,8 @@ app.get('/api/config/public', (_req, res) => {
     supabaseServiceRoleConfigured: Boolean(sb.serviceRoleKey),
     aiConfigured: isAiConfigured(),
     samtillWebhookConfigured: Boolean(process.env.SAMTILL_WEBHOOK_SECRET?.trim()),
+    paymentProviderConfigured: pay.configured,
+    paymentProviderName: pay.providerName,
   });
 });
 
@@ -134,6 +158,7 @@ const ALLOWED_MIGRATIONS: Array<{ name: string; title: string }> = [
   { name: '0003_rls_policies.sql', title: 'Row Level Security (RLS) Policies' },
   { name: '0004_storage_realtime.sql', title: 'Private Storage & Realtime' },
   { name: '0005_platform_admin_rls.sql', title: 'Platform Admin RLS Policies' },
+  { name: '0006_subscription_entitlement_billing.sql', title: 'Subscriptions, Entitlements, Payments & AI Credits' },
 ];
 
 app.get('/api/migrations', (_req, res) => {
@@ -160,6 +185,18 @@ const aiChatSchema = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   question: z.string().min(2).max(1000),
+  requestId: z.string().min(8).max(100).optional(),
+  activityType: z
+    .enum([
+      'simple_question',
+      'explain_report',
+      'revenue_expense_analysis',
+      'compare_branches',
+      'detailed_financial_analysis',
+      'cash_flow_forecasting',
+      'comprehensive_performance',
+    ])
+    .optional(),
   history: z
     .array(
       z.object({
@@ -208,7 +245,7 @@ app.post('/api/ai/chat', async (req, res) => {
     return;
   }
 
-  const { businessId, branchId, periodLabel, startDate, endDate, question, history } = parsed.data;
+  const { businessId, branchId, periodLabel, startDate, endDate, question, history, requestId, activityType } = parsed.data;
 
   try {
     // RLS ensures the user can ONLY read authorized business & branch records
@@ -362,39 +399,898 @@ app.post('/api/ai/chat', async (req, res) => {
       incompleteDataNotes,
     };
 
-    const result = await runFinancialIntelligenceQuery({ question, context, history });
-
-    // Record usage using service-role client if configured
     const adminClient = getAdminSupabase();
-    if (adminClient) {
-      await adminClient.from('ai_usage_records').insert({
-        business_id: businessId,
-        branch_id: branchId ?? null,
-        user_id: authData.user.id,
-        model: result.model,
-        prompt_summary: question.slice(0, 180),
-        status: 'completed',
+    if (!adminClient) {
+      res.status(503).json({
+        error: 'Server-side billing verification requires SUPABASE_SERVICE_ROLE_KEY.',
       });
+      return;
     }
 
-    res.json({
-      answer: result.answer,
-      structured: result.structured,
-      model: result.model,
-      scope: {
-        businessName: business.name,
-        baseCurrency: business.base_currency,
-        branchScopeLabel,
-        periodLabel: context.periodLabel,
-        postedJournalCount: entryIds.length,
-      },
+    // 1. Central Entitlement & AI Credit Reservation BEFORE calling Gemini
+    const effectiveActivity: AiActivityCode = activityType ?? classifyAiActivity(question);
+    const creditCost = await getAiActivityCreditCost(adminClient, effectiveActivity);
+    const effectiveRequestId = requestId ?? crypto.randomUUID();
+
+    const entitlements = await resolveServerEntitlements(adminClient, businessId);
+    if (entitlements.status !== 'no_subscription' && !entitlements.aiAllowed) {
+      res.status(402).json({
+        error:
+          entitlements.readOnlyMode
+            ? 'Your subscription is currently read-only. Renew your plan to resume AI Financial Intelligence.'
+            : 'AI Financial Intelligence is not enabled on your current plan. Please upgrade to continue.',
+        code: 'AI_ENTITLEMENT_DENIED',
+        entitlements,
+      });
+      return;
+    }
+
+    const { data: reserveRaw, error: reserveErr } = await adminClient.rpc('reserve_ai_credits', {
+      p_business_id: businessId,
+      p_user_id: authData.user.id,
+      p_request_id: effectiveRequestId,
+      p_activity_type: effectiveActivity,
+      p_credits: creditCost,
     });
+
+    if (reserveErr) {
+      console.error('AI credit reservation error:', reserveErr);
+      res.status(503).json({
+        error:
+          reserveErr.message?.includes('reserve_ai_credits')
+            ? 'Please run migration 0006_subscription_entitlement_billing.sql in Supabase SQL Editor to enable AI credits.'
+            : 'Unable to verify AI credit balance right now.',
+      });
+      return;
+    }
+
+    const reserve = (reserveRaw ?? {}) as {
+      ok?: boolean;
+      error?: string;
+      message?: string;
+      available_credits?: number;
+      required_credits?: number;
+      cycle_end?: string;
+    };
+
+    if (!reserve.ok) {
+      res.status(402).json({
+        error: reserve.message || 'Monthly AI credits are exhausted for this billing cycle.',
+        code: reserve.error || 'INSUFFICIENT_CREDITS',
+        availableCredits: reserve.available_credits ?? 0,
+        requiredCredits: reserve.required_credits ?? creditCost,
+        cycleEnd: reserve.cycle_end ?? null,
+      });
+      return;
+    }
+
+    // 2. Execute AI request and atomically finalize OR refund reserved credits
+    try {
+      const result = await runFinancialIntelligenceQuery({ question, context, history });
+
+      const { data: finalized } = await adminClient.rpc('finalize_ai_credits', {
+        p_business_id: businessId,
+        p_user_id: authData.user.id,
+        p_request_id: effectiveRequestId,
+        p_activity_type: effectiveActivity,
+        p_credits: creditCost,
+        p_model: result.model,
+        p_prompt_summary: question.slice(0, 180),
+        p_input_tokens: result.inputTokens,
+        p_output_tokens: result.outputTokens,
+        p_provider_cost_usd: 0,
+        p_branch_id: branchId ?? null,
+      });
+
+      res.json({
+        answer: result.answer,
+        structured: result.structured,
+        model: result.model,
+        creditsUsed: creditCost,
+        activityType: effectiveActivity,
+        requestId: effectiveRequestId,
+        creditStatus: finalized ?? null,
+        scope: {
+          businessName: business.name,
+          baseCurrency: business.base_currency,
+          branchScopeLabel,
+          periodLabel: context.periodLabel,
+          postedJournalCount: entryIds.length,
+        },
+      });
+    } catch (aiErr) {
+      await adminClient.rpc('refund_ai_credits', {
+        p_business_id: businessId,
+        p_user_id: authData.user.id,
+        p_request_id: effectiveRequestId,
+        p_activity_type: effectiveActivity,
+        p_credits: creditCost,
+        p_reason: aiErr instanceof Error ? aiErr.message : 'AI provider execution failed.',
+      });
+      throw aiErr;
+    }
   } catch (error) {
     console.error('AI financial query error:', error);
     res.status(502).json({
       error: error instanceof Error ? error.message : 'Unable to process financial intelligence query.',
     });
   }
+});
+
+// ============================================================
+// SUBSCRIPTION, ENTITLEMENT, BILLING & PAYMENT API ROUTES
+// ============================================================
+
+async function authenticateBearer(req: express.Request, res: express.Response) {
+  const sbEnv = getSupabaseEnv();
+  if (!sbEnv.configured) {
+    res.status(503).json({ error: 'Supabase backend is not configured.' });
+    return null;
+  }
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Authentication token is required.' });
+    return null;
+  }
+  const token = authHeader.slice(7).trim();
+  const userClient = getUserScopedSupabase(token);
+  const adminClient = getAdminSupabase();
+  if (!userClient || !adminClient) {
+    res.status(503).json({ error: 'Server database client is unavailable.' });
+    return null;
+  }
+  const { data, error } = await userClient.auth.getUser(token);
+  if (error || !data.user) {
+    res.status(401).json({ error: 'Invalid or expired session token.' });
+    return null;
+  }
+  return { user: data.user, userClient, adminClient };
+}
+
+async function verifyBusinessAccess(
+  userClient: ReturnType<typeof getUserScopedSupabase>,
+  businessId: string
+): Promise<boolean> {
+  if (!userClient) return false;
+  const { data } = await userClient.from('businesses').select('id').eq('id', businessId).maybeSingle();
+  return Boolean(data);
+}
+
+async function verifyPlatformAdmin(adminClient: ReturnType<typeof getAdminSupabase>, userId: string): Promise<boolean> {
+  if (!adminClient) return false;
+  const { data } = await adminClient.from('platform_admins').select('user_id').eq('user_id', userId).maybeSingle();
+  return Boolean(data);
+}
+
+// 1. Authoritative entitlements + plans + billing history for a business workspace
+app.get('/api/billing/entitlements', async (req, res) => {
+  const auth = await authenticateBearer(req, res);
+  if (!auth) return;
+
+  const businessId = String(req.query.businessId || '');
+  if (!z.string().uuid().safeParse(businessId).success) {
+    res.status(400).json({ error: 'Valid businessId query parameter is required.' });
+    return;
+  }
+  if (!(await verifyBusinessAccess(auth.userClient, businessId))) {
+    res.status(403).json({ error: 'Access denied for this business workspace.' });
+    return;
+  }
+
+  try {
+    const [entitlements, plansRes, pricingRes, paymentsRes, aiLogsRes, packsRes, subNotifsRes] = await Promise.all([
+      resolveServerEntitlements(auth.adminClient, businessId),
+      auth.adminClient.from('subscription_plans').select('*').eq('is_active', true).order('sort_order'),
+      auth.adminClient.from('ai_activity_pricing').select('*').eq('is_active', true).order('credits_cost'),
+      auth.adminClient
+        .from('payment_transactions')
+        .select('*, subscription_plans(name, code)')
+        .eq('business_id', businessId)
+        .order('created_at', { ascending: false })
+        .limit(50),
+      auth.adminClient
+        .from('ai_usage_records')
+        .select('*')
+        .eq('business_id', businessId)
+        .order('created_at', { ascending: false })
+        .limit(50),
+      auth.adminClient.from('ai_credit_packages').select('*').eq('is_active', true).order('credits'),
+      auth.adminClient
+        .from('subscription_notifications')
+        .select('*')
+        .eq('business_id', businessId)
+        .order('created_at', { ascending: false })
+        .limit(20),
+    ]);
+
+    res.json({
+      entitlements,
+      plans: plansRes.data ?? [],
+      activityPricing: pricingRes.data ?? [],
+      payments: paymentsRes.data ?? [],
+      aiUsage: aiLogsRes.data ?? [],
+      creditPackages: packsRes.data ?? [],
+      subscriptionNotifications: subNotifsRes.data ?? [],
+    });
+  } catch (err) {
+    console.error('Entitlements lookup error:', err);
+    res.status(500).json({ error: 'Unable to load subscription entitlements.' });
+  }
+});
+
+// 2. Server-priced Checkout initialization (never trusts client-supplied amounts!)
+const checkoutSchema = z.object({
+  businessId: z.string().uuid(),
+  planId: z.string().uuid().optional(),
+  creditPackageId: z.string().uuid().optional(),
+  billingCycle: z.enum(['monthly', 'annual']).default('monthly'),
+  purpose: z.enum(['subscription', 'renewal', 'upgrade', 'ai_credit_pack']).default('subscription'),
+  idempotencyKey: z.string().min(8).max(128).optional(),
+});
+
+app.post('/api/billing/checkout', async (req, res) => {
+  const auth = await authenticateBearer(req, res);
+  if (!auth) return;
+
+  const parsed = checkoutSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid checkout request.', details: parsed.error.flatten() });
+    return;
+  }
+  const { businessId, planId, creditPackageId, billingCycle, purpose } = parsed.data;
+  if (!(await verifyBusinessAccess(auth.userClient, businessId))) {
+    res.status(403).json({ error: 'Access denied for this business workspace.' });
+    return;
+  }
+
+  try {
+    const idempotencyKey = parsed.data.idempotencyKey ?? `chk:${businessId}:${Date.now()}:${crypto.randomBytes(4).toString('hex')}`;
+    const { data: existingPay } = await auth.adminClient
+      .from('payment_transactions')
+      .select('*')
+      .eq('idempotency_key', idempotencyKey)
+      .maybeSingle();
+
+    if (existingPay) {
+      res.json({ payment: existingPay, duplicate: true });
+      return;
+    }
+
+    let amountDue = 0;
+    let currency = 'GHS';
+    let prorationCredit = 0;
+    let targetPlan: SubscriptionPlan | null = null;
+
+    const currentEnt = await resolveServerEntitlements(auth.adminClient, businessId);
+
+    if (purpose === 'ai_credit_pack') {
+      if (!creditPackageId) {
+        res.status(400).json({ error: 'creditPackageId is required for AI credit pack purchases.' });
+        return;
+      }
+      const { data: pack } = await auth.adminClient
+        .from('ai_credit_packages')
+        .select('*')
+        .eq('id', creditPackageId)
+        .eq('is_active', true)
+        .maybeSingle();
+      if (!pack) {
+        res.status(404).json({ error: 'Selected AI credit package is not available.' });
+        return;
+      }
+      amountDue = Number(pack.price);
+      currency = pack.currency || 'GHS';
+    } else {
+      if (!planId) {
+        res.status(400).json({ error: 'planId is required.' });
+        return;
+      }
+      const { data: planRow } = await auth.adminClient
+        .from('subscription_plans')
+        .select('*')
+        .eq('id', planId)
+        .eq('is_active', true)
+        .maybeSingle();
+      if (!planRow) {
+        res.status(404).json({ error: 'Selected subscription plan is not available.' });
+        return;
+      }
+      targetPlan = planRow as SubscriptionPlan;
+      if (targetPlan.is_custom_price || (billingCycle === 'annual' ? targetPlan.annual_price : targetPlan.monthly_price) === null) {
+        res.status(400).json({
+          error: 'Enterprise / Custom plans require a custom quotation configured by SamTeck Digital.',
+          code: 'CUSTOM_QUOTE_REQUIRED',
+        });
+        return;
+      }
+      const basePrice = Number(billingCycle === 'annual' ? targetPlan.annual_price : targetPlan.monthly_price);
+      currency = targetPlan.billing_currency || 'GHS';
+
+      if (purpose === 'upgrade' && currentEnt.status === 'active') {
+        const currentPrice =
+          currentEnt.billingCycle === 'annual' ? currentEnt.pricing.annualPrice : currentEnt.pricing.monthlyPrice;
+        const proration = calculateUpgradeProration({
+          currentPlanPrice: currentPrice,
+          currentPeriodStart: currentEnt.currentPeriodStart,
+          currentPeriodEnd: currentEnt.currentPeriodEnd,
+          targetPlanPrice: basePrice,
+        });
+        prorationCredit = proration.prorationCredit;
+        amountDue = proration.amountDue;
+      } else {
+        amountDue = basePrice;
+      }
+    }
+
+    const reference = `BFOS-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+
+    const { data: payment, error: insertErr } = await auth.adminClient
+      .from('payment_transactions')
+      .insert({
+        business_id: businessId,
+        subscription_id: currentEnt.subscriptionId,
+        plan_id: targetPlan?.id ?? null,
+        credit_package_id: purpose === 'ai_credit_pack' ? creditPackageId ?? null : null,
+        initiated_by: auth.user.id,
+        reference,
+        idempotency_key: idempotencyKey,
+        provider: 'moolre',
+        purpose,
+        billing_cycle: billingCycle as BillingCycle,
+        amount: amountDue,
+        currency,
+        proration_credit: prorationCredit,
+        status: 'pending',
+        metadata: {
+          plan_code: targetPlan?.code ?? null,
+          user_email: auth.user.email ?? null,
+        },
+      })
+      .select('*')
+      .single();
+
+    if (insertErr || !payment) {
+      throw new Error(insertErr?.message || 'Could not record pending payment transaction.');
+    }
+
+    const payCfg = getPaymentProviderConfig();
+    if (!payCfg.configured) {
+      res.status(202).json({
+        payment,
+        providerConfigured: false,
+        message:
+          'Pending payment reference created. Live Moolre checkout requires MOOLRE_API_USER, MOOLRE_API_PUBKEY, and MOOLRE_ACCOUNT_NUMBER in server Secrets. A Super Admin can also verify an offline transfer with evidence.',
+      });
+      return;
+    }
+
+    const callbackBase = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+    const session = await initializeMoolreCheckout({
+      email: auth.user.email || 'billing@businessfinanceos.com',
+      amountMajor: amountDue,
+      currency,
+      reference,
+      callbackUrl: `${callbackBase}/api/billing/webhook/moolre`,
+      redirectUrl: `${callbackBase}/?billing_ref=${encodeURIComponent(reference)}`,
+    });
+
+    res.status(201).json({
+      payment,
+      providerConfigured: true,
+      authorizationUrl: session.authorizationUrl,
+      providerReference: session.providerReference,
+    });
+  } catch (err) {
+    console.error('Checkout initialization error:', err);
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Unable to initialize checkout.' });
+  }
+});
+
+// 3. Authoritative server-side payment verification by reference (never trusts frontend success flag)
+app.post('/api/billing/verify', async (req, res) => {
+  const auth = await authenticateBearer(req, res);
+  if (!auth) return;
+
+  const parsed = z.object({ businessId: z.string().uuid(), reference: z.string().min(6).max(128) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Valid businessId and reference are required.' });
+    return;
+  }
+  if (!(await verifyBusinessAccess(auth.userClient, parsed.data.businessId))) {
+    res.status(403).json({ error: 'Access denied for this business workspace.' });
+    return;
+  }
+
+  const { data: tx } = await auth.adminClient
+    .from('payment_transactions')
+    .select('business_id')
+    .eq('reference', parsed.data.reference)
+    .maybeSingle();
+
+  if (!tx || tx.business_id !== parsed.data.businessId) {
+    res.status(404).json({ error: 'Payment reference not found for this business.' });
+    return;
+  }
+
+  const result = await verifyMoolreTransaction({
+    adminClient: auth.adminClient,
+    reference: parsed.data.reference,
+    actorId: auth.user.id,
+    source: 'provider_verify',
+  });
+
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+// 4. Authoritative Moolre webhook & callback endpoint (X-Moolre-Signature HMAC-SHA256 verified, idempotent)
+app.post('/api/billing/webhook/moolre', async (req, res) => {
+  const cfg = getPaymentProviderConfig();
+  if (!cfg.webhookConfigured) {
+    res.status(503).json({ error: 'Moolre webhook secret (MOOLRE_WEBHOOK_SECRET) is not configured.' });
+    return;
+  }
+
+  const rawBody = (req as express.Request & { rawBody?: Buffer }).rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
+  const sig = String(req.headers['x-moolre-signature'] || '');
+  const sigValid = verifyMoolreSignature(rawBody, sig, cfg.webhookSecret);
+
+  const adminClient = getAdminSupabase();
+  if (!adminClient) {
+    res.status(503).json({ error: 'Database admin connection unavailable.' });
+    return;
+  }
+
+  const eventBody = (req.body ?? {}) as {
+    event_id?: string;
+    status?: number;
+    code?: string;
+    event?: string;
+    data?: {
+      externalref?: string;
+      transactionid?: string | number | null;
+      txstatus?: number;
+      amount?: string | number;
+    };
+  };
+
+  const eventCode = String(eventBody.code || eventBody.event || 'unknown');
+  const reference = String(eventBody.data?.externalref || '');
+  const eventId = String(
+    eventBody.event_id ||
+      `${eventCode}:${String(eventBody.data?.transactionid ?? reference ?? Date.now())}`
+  );
+
+  if (!sigValid) {
+    await adminClient.from('payment_webhook_events').insert({
+      provider: 'moolre',
+      event_id: `invalid:${eventId}:${Date.now()}`,
+      event_type: eventCode,
+      payment_reference: reference || null,
+      signature_valid: false,
+      processing_status: 'suspicious',
+      error_message: 'Invalid or expired X-Moolre-Signature header.',
+      payload: eventBody,
+    });
+    res.status(401).json({ error: 'Invalid webhook signature.' });
+    return;
+  }
+
+  const { data: existingEvent } = await adminClient
+    .from('payment_webhook_events')
+    .select('id')
+    .eq('provider', 'moolre')
+    .eq('event_id', eventId)
+    .maybeSingle();
+
+  if (existingEvent) {
+    res.status(200).json({ status: 'duplicate' });
+    return;
+  }
+
+  const { data: savedEvt } = await adminClient
+    .from('payment_webhook_events')
+    .insert({
+      provider: 'moolre',
+      event_id: eventId,
+      event_type: eventCode,
+      payment_reference: reference || null,
+      signature_valid: true,
+      processing_status: 'received',
+      payload: eventBody,
+    })
+    .select('id')
+    .single();
+
+  const isSuccessEvent =
+    reference &&
+    (eventCode === 'P01' || Number(eventBody.data?.txstatus) === 1 || Number(eventBody.status) === 1);
+  const isFailureEvent =
+    reference && (eventCode === 'P02' || Number(eventBody.data?.txstatus) === 2);
+
+  if (isSuccessEvent) {
+    const verifyRes = await verifyMoolreTransaction({
+      adminClient,
+      reference,
+      actorId: null,
+      source: 'webhook',
+    });
+    if (savedEvt?.id) {
+      await adminClient
+        .from('payment_webhook_events')
+        .update({
+          processing_status: verifyRes.ok ? 'processed' : verifyRes.status === 'suspicious' ? 'suspicious' : 'failed',
+          error_message: verifyRes.error ?? null,
+          processed_at: new Date().toISOString(),
+        })
+        .eq('id', savedEvt.id);
+    }
+  } else if (isFailureEvent) {
+    await adminClient
+      .from('payment_transactions')
+      .update({
+        status: 'failed',
+        failure_reason: `Moolre callback reported failure (${eventCode}).`,
+      })
+      .eq('reference', reference)
+      .eq('status', 'pending');
+    if (savedEvt?.id) {
+      await adminClient
+        .from('payment_webhook_events')
+        .update({ processing_status: 'processed', processed_at: new Date().toISOString() })
+        .eq('id', savedEvt.id);
+    }
+  } else if (savedEvt?.id) {
+    await adminClient
+      .from('payment_webhook_events')
+      .update({ processing_status: 'ignored', processed_at: new Date().toISOString() })
+      .eq('id', savedEvt.id);
+  }
+
+  res.status(200).json({ status: 'ok' });
+});
+
+// 5. Schedule Downgrade for next renewal (never deletes customer data!)
+app.post('/api/billing/downgrade', async (req, res) => {
+  const auth = await authenticateBearer(req, res);
+  if (!auth) return;
+
+  const parsed = z.object({
+    businessId: z.string().uuid(),
+    planId: z.string().uuid(),
+    billingCycle: z.enum(['monthly', 'annual']).optional(),
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid downgrade payload.' });
+    return;
+  }
+  if (!(await verifyBusinessAccess(auth.userClient, parsed.data.businessId))) {
+    res.status(403).json({ error: 'Access denied.' });
+    return;
+  }
+
+  const [entitlements, planRes] = await Promise.all([
+    resolveServerEntitlements(auth.adminClient, parsed.data.businessId),
+    auth.adminClient.from('subscription_plans').select('*').eq('id', parsed.data.planId).maybeSingle(),
+  ]);
+
+  if (!entitlements.subscriptionId || !planRes.data) {
+    res.status(404).json({ error: 'Active subscription or target plan not found.' });
+    return;
+  }
+
+  const targetPlan = planRes.data as SubscriptionPlan;
+  const warnings = getDowngradeWarnings(entitlements as EntitlementSnapshot, targetPlan);
+
+  await auth.adminClient
+    .from('subscriptions')
+    .update({
+      pending_plan_id: targetPlan.id,
+      pending_billing_cycle: parsed.data.billingCycle ?? entitlements.billingCycle ?? 'monthly',
+    })
+    .eq('id', entitlements.subscriptionId);
+
+  await auth.adminClient.from('subscription_events').insert({
+    business_id: parsed.data.businessId,
+    subscription_id: entitlements.subscriptionId,
+    actor_id: auth.user.id,
+    event_type: 'downgrade_scheduled',
+    previous_status: entitlements.status,
+    new_status: entitlements.status,
+    details: { target_plan: targetPlan.code, warnings },
+  });
+
+  res.json({ ok: true, warnings, targetPlan: targetPlan.name });
+});
+
+// 6. Cancel Renewal at end of current billing period (preserves active access until period ends)
+app.post('/api/billing/cancel-renewal', async (req, res) => {
+  const auth = await authenticateBearer(req, res);
+  if (!auth) return;
+
+  const parsed = z.object({ businessId: z.string().uuid(), cancel: z.boolean() }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid request.' });
+    return;
+  }
+  if (!(await verifyBusinessAccess(auth.userClient, parsed.data.businessId))) {
+    res.status(403).json({ error: 'Access denied.' });
+    return;
+  }
+
+  const { data: sub } = await auth.adminClient
+    .from('subscriptions')
+    .select('id, status')
+    .eq('business_id', parsed.data.businessId)
+    .maybeSingle();
+
+  if (!sub) {
+    res.status(404).json({ error: 'No subscription found for this business.' });
+    return;
+  }
+
+  await auth.adminClient
+    .from('subscriptions')
+    .update({ cancel_at_period_end: parsed.data.cancel })
+    .eq('id', sub.id);
+
+  await auth.adminClient.from('subscription_events').insert({
+    business_id: parsed.data.businessId,
+    subscription_id: sub.id,
+    actor_id: auth.user.id,
+    event_type: parsed.data.cancel ? 'renewal_cancelled' : 'renewal_resumed',
+    previous_status: sub.status,
+    new_status: sub.status,
+  });
+
+  res.json({ ok: true, cancelAtPeriodEnd: parsed.data.cancel });
+});
+
+// 7. Backend entitlement-enforced Branch Creation endpoint (cannot bypass plan limit)
+app.post('/api/branches', async (req, res) => {
+  const auth = await authenticateBearer(req, res);
+  if (!auth) return;
+
+  const parsed = z.object({
+    businessId: z.string().uuid(),
+    name: z.string().min(2).max(120),
+    code: z.string().min(1).max(30),
+    city: z.string().max(80).optional().nullable(),
+    address: z.string().max(200).optional().nullable(),
+  }).safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid branch details.' });
+    return;
+  }
+  if (!(await verifyBusinessAccess(auth.userClient, parsed.data.businessId))) {
+    res.status(403).json({ error: 'Access denied.' });
+    return;
+  }
+
+  const ent = await resolveServerEntitlements(auth.adminClient, parsed.data.businessId);
+  if (ent.readOnlyMode) {
+    res.status(402).json({
+      error: 'Your subscription is read-only. Renew your plan to create new branches.',
+      code: 'SUBSCRIPTION_READ_ONLY',
+    });
+    return;
+  }
+  if (ent.limits.maxBranches !== null && ent.usage.branchesUsed >= ent.limits.maxBranches) {
+    res.status(402).json({
+      error: `Your ${ent.planName ?? 'current'} plan allows up to ${ent.limits.maxBranches} active branch(es). Upgrade your plan to add more branches.`,
+      code: 'PLAN_LIMIT_BRANCHES',
+    });
+    return;
+  }
+
+  const { data: branch, error } = await auth.userClient
+    .from('branches')
+    .insert({
+      business_id: parsed.data.businessId,
+      name: parsed.data.name.trim(),
+      code: parsed.data.code.trim().toUpperCase(),
+      city: parsed.data.city?.trim() || null,
+      address: parsed.data.address?.trim() || null,
+      is_headquarters: false,
+      status: 'active',
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    res.status(error.message?.includes('PLAN_LIMIT') || error.message?.includes('SUBSCRIPTION') ? 402 : 400).json({
+      error: error.message,
+    });
+    return;
+  }
+  res.status(201).json({ branch });
+});
+
+// 8. Super Admin — Controlled Manual Payment Verification (requires platform_admin + mandatory evidence)
+app.post('/api/admin/payments/verify-manual', async (req, res) => {
+  const auth = await authenticateBearer(req, res);
+  if (!auth) return;
+  if (!(await verifyPlatformAdmin(auth.adminClient, auth.user.id))) {
+    res.status(403).json({ error: 'Platform administrator authorization is required.' });
+    return;
+  }
+
+  const parsed = z.object({
+    paymentId: z.string().uuid(),
+    evidenceNote: z.string().min(6).max(500),
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Payment ID and evidence note (min 6 characters) are required.' });
+    return;
+  }
+
+  const { data, error } = await auth.adminClient.rpc('activate_verified_payment', {
+    p_payment_id: parsed.data.paymentId,
+    p_verified_by: auth.user.id,
+    p_verification_source: 'manual_admin',
+    p_evidence_note: parsed.data.evidenceNote.trim(),
+  });
+
+  if (error || !(data as { ok?: boolean })?.ok) {
+    res.status(400).json({ error: error?.message || 'Unable to verify payment manually.' });
+    return;
+  }
+  res.json(data);
+});
+
+// 9. Super Admin — Controlled Subscription Actions & Enterprise Custom Entitlements
+app.post('/api/admin/subscriptions/action', async (req, res) => {
+  const auth = await authenticateBearer(req, res);
+  if (!auth) return;
+  if (!(await verifyPlatformAdmin(auth.adminClient, auth.user.id))) {
+    res.status(403).json({ error: 'Platform administrator authorization is required.' });
+    return;
+  }
+
+  const parsed = z.object({
+    businessId: z.string().uuid(),
+    action: z.enum(['suspend', 'reactivate', 'extend_days', 'assign_plan', 'save_enterprise_override']),
+    reason: z.string().min(3).max(500),
+    days: z.number().int().min(1).max(365).optional(),
+    planId: z.string().uuid().optional(),
+    billingCycle: z.enum(['monthly', 'annual']).optional(),
+    override: z
+      .object({
+        custom_monthly_price: z.number().min(0).nullable().optional(),
+        custom_annual_price: z.number().min(0).nullable().optional(),
+        billing_currency: z.string().min(3).max(5).optional(),
+        max_branches: z.number().int().min(1).nullable().optional(),
+        max_users: z.number().int().min(1).nullable().optional(),
+        max_transactions_monthly: z.number().int().min(1).nullable().optional(),
+        monthly_ai_credits: z.number().int().min(0).nullable().optional(),
+        storage_limit_mb: z.number().int().min(1).nullable().optional(),
+        feature_overrides: z.record(z.string(), z.boolean()).optional(),
+        billing_arrangement_notes: z.string().max(500).nullable().optional(),
+      })
+      .optional(),
+  }).safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid admin subscription action.', details: parsed.error.flatten() });
+    return;
+  }
+
+  const { businessId, action, reason, days, planId, billingCycle, override } = parsed.data;
+  const { data: sub } = await auth.adminClient
+    .from('subscriptions')
+    .select('*')
+    .eq('business_id', businessId)
+    .maybeSingle();
+
+  let newStatus = sub?.status ?? null;
+  if (action === 'suspend' && sub) {
+    newStatus = 'suspended';
+    await auth.adminClient
+      .from('subscriptions')
+      .update({ status: 'suspended', suspended_reason: reason })
+      .eq('id', sub.id);
+  } else if (action === 'reactivate' && sub) {
+    newStatus = 'active';
+    await auth.adminClient
+      .from('subscriptions')
+      .update({ status: 'active', suspended_reason: null, grace_period_end_at: null })
+      .eq('id', sub.id);
+  } else if (action === 'extend_days' && sub && days) {
+    const baseMs = sub.current_period_end ? Math.max(Date.parse(sub.current_period_end), Date.now()) : Date.now();
+    const extendedIso = new Date(baseMs + days * 86_400_000).toISOString();
+    newStatus = 'active';
+    await auth.adminClient
+      .from('subscriptions')
+      .update({ status: 'active', current_period_end: extendedIso, next_payment_due_at: extendedIso, grace_period_end_at: null })
+      .eq('id', sub.id);
+  } else if (action === 'assign_plan' && planId) {
+    const cycle = billingCycle ?? 'monthly';
+    const endIso = new Date(Date.now() + (cycle === 'annual' ? 365 : 30) * 86_400_000).toISOString();
+    newStatus = 'active';
+    if (sub) {
+      await auth.adminClient
+        .from('subscriptions')
+        .update({ plan_id: planId, billing_cycle: cycle, status: 'active', current_period_end: endIso, next_payment_due_at: endIso })
+        .eq('id', sub.id);
+    } else {
+      await auth.adminClient.from('subscriptions').insert({
+        business_id: businessId,
+        plan_id: planId,
+        billing_cycle: cycle,
+        status: 'active',
+        current_period_end: endIso,
+        next_payment_due_at: endIso,
+      });
+    }
+    await auth.adminClient.rpc('refresh_ai_credit_cycle', { p_business_id: businessId });
+  } else if (action === 'save_enterprise_override' && override) {
+    await auth.adminClient.from('enterprise_custom_entitlements').upsert(
+      {
+        business_id: businessId,
+        subscription_id: sub?.id ?? null,
+        ...override,
+        configured_by: auth.user.id,
+      },
+      { onConflict: 'business_id' }
+    );
+  }
+
+  await Promise.all([
+    auth.adminClient.from('subscription_events').insert({
+      business_id: businessId,
+      subscription_id: sub?.id ?? null,
+      actor_id: auth.user.id,
+      event_type: `admin_${action}`,
+      previous_status: sub?.status ?? null,
+      new_status: newStatus,
+      details: { reason, days: days ?? null, planId: planId ?? null },
+    }),
+    auth.adminClient.from('audit_logs').insert({
+      business_id: businessId,
+      actor_id: auth.user.id,
+      action: `admin.subscription.${action}`,
+      entity_type: 'subscriptions',
+      entity_id: sub?.id ?? null,
+      details: { reason, days: days ?? null, planId: planId ?? null },
+    }),
+  ]);
+
+  res.json({ ok: true, action, status: newStatus });
+});
+
+// 10. Server-time Lifecycle Processor (Super Admin OR BILLING_CRON_SECRET)
+app.post('/api/admin/lifecycle/run', async (req, res) => {
+  const cronSecret = process.env.BILLING_CRON_SECRET?.trim();
+  const providedCron = String(req.headers['x-cron-secret'] || '');
+  const adminClient = getAdminSupabase();
+  if (!adminClient) {
+    res.status(503).json({ error: 'Database admin connection unavailable.' });
+    return;
+  }
+
+  let authorized = false;
+  if (cronSecret && providedCron) {
+    const a = Buffer.from(cronSecret, 'utf8');
+    const b = Buffer.from(providedCron, 'utf8');
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      authorized = true;
+    }
+  }
+  if (!authorized) {
+    const auth = await authenticateBearer(req, res);
+    if (!auth) return;
+    if (!(await verifyPlatformAdmin(auth.adminClient, auth.user.id))) {
+      res.status(403).json({ error: 'Platform administrator authorization is required.' });
+      return;
+    }
+  }
+
+  const { data, error } = await adminClient.rpc('process_subscription_lifecycle');
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+  res.json(data);
 });
 
 // SamTill POS Integration Webhook Endpoint (authenticated, idempotent, honest status)

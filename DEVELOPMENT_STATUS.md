@@ -13,6 +13,11 @@ Configure these secrets in your environment (**Settings → Secrets** in AI Stud
 3. `SUPABASE_SERVICE_ROLE_KEY` — Server-only key (never exposed to the browser; used for AI usage logging and SamTill webhook ingestion)
 4. `GEMINI_API_KEY` — Optional server-side key for `/api/ai/chat` (AI Financial Intelligence Assistant)
 5. `SAMTILL_WEBHOOK_SECRET` — Optional HMAC-SHA256 secret for `/api/integrations/samtill/events`
+6. `MOOLRE_API_USER` — Your Moolre username (`X-API-USER`) for hosted payment links & transaction verification
+7. `MOOLRE_API_PUBKEY` — Moolre public API key (`X-API-PUBKEY`) for `/embed/link` and `/open/transact/status`
+8. `MOOLRE_ACCOUNT_NUMBER` — Your Moolre receiving account number
+9. `MOOLRE_WEBHOOK_SECRET` — Server-only wallet secret for verifying `X-Moolre-Signature` (HMAC-SHA256 with replay protection)
+10. `BILLING_CRON_SECRET` — Optional shared secret enabling scheduled calls to `POST /api/admin/lifecycle/run`
 
 ## SQL Migrations (Run in Order in Supabase SQL Editor)
 
@@ -21,6 +26,7 @@ Configure these secrets in your environment (**Settings → Secrets** in AI Stud
 3. `supabase/migrations/0003_rls_policies.sql` — Strict PostgreSQL Row Level Security isolating businesses, branches, and enforcing segregation of duties on approvals.
 4. `supabase/migrations/0004_storage_realtime.sql` — Private `bfos-documents` storage bucket policies and Supabase Realtime publication.
 5. `supabase/migrations/0005_platform_admin_rls.sql` — Platform Admin management policies for business status updates, branch visibility, and subscriptions (while keeping tenant ledgers isolated).
+6. `supabase/migrations/0006_subscription_entitlement_billing.sql` — Subscription plans, feature entitlements, Enterprise custom overrides, AI credit accounts & activity pricing, Moolre payment transactions & webhook idempotency, lifecycle notifications, atomic RPCs, and hard PostgreSQL enforcement triggers.
 
 ## Phase Progress
 
@@ -28,6 +34,8 @@ Configure these secrets in your environment (**Settings → Secrets** in AI Stud
 - **Phase 2 — Accounting Engine**: Implemented (`AccountingView`, exact integer-scaled `src/lib/accounting.ts` with unit tests, PostgreSQL atomic RPCs, immutability triggers).
 - **Phase 3 — Financial Operations**: Implemented (`BankingView` with MTN MoMo/Telecel Cash/AT Money classifications, CSV reconciliation validator, `OperationsView` for Sales/Invoicing/Expenses/Contacts).
 - **Phase 4 — Command Centre & Reporting**: Implemented (`DashboardView` with Apache ECharts and honest empty states, `ReportsView` for P&L, Balance Sheet, AR/AP Ageing, formula-safe CSV export).
-- **Phase 5 — AI Intelligence**: Implemented (`server/aiService.ts` + `/api/ai/chat` scoped strictly via caller's Supabase JWT & RLS + `AiAssistantView`).
+- **Phase 5 — AI Intelligence**: Implemented (`server/aiService.ts` + `/api/ai/chat` scoped strictly via caller's Supabase JWT & RLS + `AiAssistantView`, plus atomic AI credit reserve/finalize/refund enforcement).
 - **Phase 6 — Integrations & Governance**: Implemented (`GovernanceView` for Documents, Audit Trail, Tax Codes, SamTill POS webhook foundation; live `PlatformAdminShell` for SamTeck Super Admin oversight).
-- **Pending External Connections**: Live Bank/Mobile Money provider feeds, live payment gateway for SaaS billing, Email/SMS delivery provider, SamTill webhook secret.
+- **Phase 7 — Subscription, Billing, Payment & Entitlements**: Implemented (`0006_subscription_entitlement_billing.sql`, `server/subscriptionService.ts`, `src/lib/entitlements.ts` with unit tests, `FeatureGate`, `BillingView`, `AdminBillingPanel`, Moolre checkout/verify/webhook routes, controlled manual verification with mandatory evidence).
+- **Pending External Connections**: Live Bank/Mobile Money provider feeds, Moolre credentials (`MOOLRE_API_USER`, `MOOLRE_API_PUBKEY`, `MOOLRE_ACCOUNT_NUMBER`, `MOOLRE_WEBHOOK_SECRET`), Email/SMS delivery provider, SamTill webhook secret.
+

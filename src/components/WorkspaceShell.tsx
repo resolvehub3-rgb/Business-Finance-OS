@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  AlertTriangle,
   Bell,
   BookOpen,
   Bot,
   Building2,
+  CheckCircle2,
   CheckSquare,
+  CreditCard,
   FileBarChart2,
   FileText,
   Home,
@@ -44,7 +47,16 @@ import type {
   SupplierBillRecord,
   TaxCodeRecord,
 } from '../types/domain';
+import type {
+  AiActivityPricingRow,
+  AiUsageLogRow,
+  EntitlementSnapshot,
+  PaymentTransaction,
+  SubscriptionPlan,
+} from '../types/subscription';
+import { getDaysUntil, getStatusLabel, hasFeatureEntitlement } from '../lib/entitlements';
 import { BrandMark } from './BrandMark';
+import { FeatureGate } from './FeatureGate';
 import { DashboardView } from './views/DashboardView';
 import { AccountingView } from './views/AccountingView';
 import { BankingView } from './views/BankingView';
@@ -53,6 +65,7 @@ import { ReportsView } from './views/ReportsView';
 import { BranchesView } from './views/BranchesView';
 import { AiAssistantView } from './views/AiAssistantView';
 import { GovernanceView } from './views/GovernanceView';
+import { BillingView } from './views/BillingView';
 
 interface WorkspaceShellProps {
   supabase: SupabaseClient;
@@ -81,6 +94,7 @@ type NavId =
   | 'ai'
   | 'documents'
   | 'audit'
+  | 'billing'
   | 'settings'
   | 'platform_admin';
 
@@ -123,6 +137,48 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const [budgets, setBudgets] = useState<BudgetRecord[]>([]);
   const [integrations, setIntegrations] = useState<IntegrationRecord[]>([]);
   const [integrationEvents, setIntegrationEvents] = useState<IntegrationEventRecord[]>([]);
+
+  // Authoritative server-side subscription & entitlement state
+  const [entitlements, setEntitlements] = useState<EntitlementSnapshot | null>(null);
+  const [billingPlans, setBillingPlans] = useState<SubscriptionPlan[]>([]);
+  const [activityPricing, setActivityPricing] = useState<AiActivityPricingRow[]>([]);
+  const [payments, setPayments] = useState<PaymentTransaction[]>([]);
+  const [aiUsage, setAiUsage] = useState<AiUsageLogRow[]>([]);
+  const [creditPackages, setCreditPackages] = useState<
+    Array<{ id: string; code: string; name: string; credits: number; price: number; currency: string }>
+  >([]);
+  const [billingNotice, setBillingNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const loadBillingData = useCallback(async () => {
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess.session?.access_token;
+      if (!token) return;
+
+      const res = await fetch(`/api/billing/entitlements?businessId=${encodeURIComponent(activeBusiness.id)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+
+      const json = (await res.json()) as {
+        entitlements?: EntitlementSnapshot;
+        plans?: SubscriptionPlan[];
+        activityPricing?: AiActivityPricingRow[];
+        payments?: PaymentTransaction[];
+        aiUsage?: AiUsageLogRow[];
+        creditPackages?: Array<{ id: string; code: string; name: string; credits: number; price: number; currency: string }>;
+      };
+      setEntitlements(json.entitlements ?? null);
+      setBillingPlans(json.plans ?? []);
+      setActivityPricing(json.activityPricing ?? []);
+      setPayments(json.payments ?? []);
+      setAiUsage(json.aiUsage ?? []);
+      setCreditPackages(json.creditPackages ?? []);
+    } catch {
+      // Billing service may be awaiting migration 0006; keep core workspace accessible
+    }
+  }, [supabase, activeBusiness.id]);
 
   const loadWorkspaceData = useCallback(async () => {
     setLoadError(null);
@@ -193,7 +249,60 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
   useEffect(() => {
     void loadWorkspaceData();
-  }, [loadWorkspaceData]);
+    void loadBillingData();
+  }, [loadWorkspaceData, loadBillingData]);
+
+  // Verify returning payment callback authoritatively on the server
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get('billing_ref') || params.get('reference') || params.get('trxref');
+    if (!ref) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: sess } = await supabase.auth.getSession();
+        const token = sess.session?.access_token;
+        if (!token) return;
+
+        const res = await fetch('/api/billing/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ businessId: activeBusiness.id, reference: ref }),
+        });
+        const json = (await res.json()) as { status?: string; error?: string };
+        if (cancelled) return;
+
+        if (res.ok && json.status === 'verified') {
+          setBillingNotice({ type: 'success', text: `Payment ${ref} verified. Your subscription is now active.` });
+          setActiveNav('billing');
+        } else {
+          setBillingNotice({
+            type: 'error',
+            text: json.error || `Payment ${ref} status: ${json.status || 'pending'}. No changes were applied.`,
+          });
+        }
+        await loadBillingData();
+      } catch {
+        if (!cancelled) {
+          setBillingNotice({ type: 'error', text: `Unable to verify payment reference ${ref}. Please check Subscription & Billing.` });
+        }
+      } finally {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('billing_ref');
+        cleanUrl.searchParams.delete('reference');
+        cleanUrl.searchParams.delete('trxref');
+        window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase, activeBusiness.id, loadBillingData]);
 
   // Scoped Supabase Realtime subscription strictly filtered to active business_id
   useEffect(() => {
@@ -233,6 +342,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     { id: 'ai', label: 'AI Assistant', icon: Bot },
     { id: 'documents', label: 'Documents', icon: FileText },
     { id: 'audit', label: 'Audit Trail', icon: History },
+    { id: 'billing', label: 'Subscription & Billing', icon: CreditCard },
     { id: 'settings', label: 'Settings & Admin', icon: Settings },
   ];
 
@@ -451,6 +561,76 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             </div>
           )}
 
+          {billingNotice && (
+            <div
+              role={billingNotice.type === 'error' ? 'alert' : 'status'}
+              className={`mb-4 rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between gap-3 ${
+                billingNotice.type === 'error'
+                  ? 'border-red-200 bg-red-50 text-red-800'
+                  : 'border-emerald-200 bg-emerald-50 text-[#064E3B]'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {billingNotice.type === 'error' ? (
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                )}
+                <span>{billingNotice.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBillingNotice(null)}
+                aria-label="Dismiss payment notice"
+                className="text-current opacity-70 hover:opacity-100 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {entitlements &&
+            ['renewal_due', 'past_due', 'grace_period', 'suspended', 'expired'].includes(entitlements.status) &&
+            activeNav !== 'billing' && (
+              <div
+                role="alert"
+                className={`mb-4 rounded-xl border px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-3 ${
+                  ['suspended', 'expired'].includes(entitlements.status)
+                    ? 'border-red-300 bg-red-50 text-red-900'
+                    : 'border-amber-300 bg-amber-50 text-amber-950'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="font-semibold">
+                      Subscription {getStatusLabel(entitlements.status)}
+                    </strong>
+                    <span className="ml-1.5">
+                      {entitlements.readOnlyMode
+                        ? 'Your workspace is in read-only mode. Existing records are safe and exportable.'
+                        : entitlements.status === 'grace_period' && entitlements.gracePeriodEndAt
+                        ? `Grace period ends in ${Math.max(0, getDaysUntil(entitlements.gracePeriodEndAt) ?? 0)} day(s). Renew to avoid read-only mode.`
+                        : entitlements.currentPeriodEnd
+                        ? `Current period ends in ${Math.max(0, getDaysUntil(entitlements.currentPeriodEnd) ?? 0)} day(s).`
+                        : 'Please review your subscription billing status.'}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('billing')}
+                  className={`px-3 py-1.5 rounded-lg font-semibold text-white cursor-pointer shrink-0 ${
+                    ['suspended', 'expired'].includes(entitlements.status)
+                      ? 'bg-red-700 hover:bg-red-800'
+                      : 'bg-amber-700 hover:bg-amber-800'
+                  }`}
+                >
+                  Manage Billing
+                </button>
+              </div>
+            )}
+
           {activeNav === 'dashboard' && (
             <DashboardView
               business={activeBusiness}
@@ -515,7 +695,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             />
           )}
 
-          {(activeNav === 'reports' || activeNav === 'budgets') && (
+          {activeNav === 'reports' && (
             <ReportsView
               business={activeBusiness}
               selectedBranchId={selectedBranchId}
@@ -525,8 +705,33 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               invoices={invoices}
               supplierBills={supplierBills}
               budgets={budgets}
-              mode={activeNav}
+              mode="reports"
             />
+          )}
+
+          {activeNav === 'budgets' && (
+            entitlements &&
+            entitlements.status !== 'no_subscription' &&
+            !hasFeatureEntitlement(entitlements, 'budgets_forecasting') ? (
+              <FeatureGate
+                featureCode="budgets_forecasting"
+                entitlements={entitlements}
+                plans={billingPlans}
+                onOpenBilling={() => setActiveNav('billing')}
+              />
+            ) : (
+              <ReportsView
+                business={activeBusiness}
+                selectedBranchId={selectedBranchId}
+                accounts={accounts}
+                journalEntries={journalEntries}
+                journalLines={journalLines}
+                invoices={invoices}
+                supplierBills={supplierBills}
+                budgets={budgets}
+                mode="budgets"
+              />
+            )
           )}
 
           {activeNav === 'branches' && (
@@ -534,7 +739,11 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               supabase={supabase}
               business={activeBusiness}
               branches={branches}
-              onRefresh={loadWorkspaceData}
+              entitlements={entitlements}
+              onOpenBilling={() => setActiveNav('billing')}
+              onRefresh={async () => {
+                await Promise.all([loadWorkspaceData(), loadBillingData()]);
+              }}
             />
           )}
 
@@ -544,8 +753,25 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               business={activeBusiness}
               selectedBranchId={selectedBranchId}
               aiConfigured={config.aiConfigured}
+              entitlements={entitlements}
+              onOpenBilling={() => setActiveNav('billing')}
+              onCreditsChanged={loadBillingData}
               initialQuestion={pendingAiQuestion}
               onClearInitialQuestion={() => setPendingAiQuestion(null)}
+            />
+          )}
+
+          {activeNav === 'billing' && (
+            <BillingView
+              supabase={supabase}
+              business={activeBusiness}
+              entitlements={entitlements}
+              plans={billingPlans}
+              activityPricing={activityPricing}
+              payments={payments}
+              aiUsage={aiUsage}
+              creditPackages={creditPackages}
+              onRefresh={loadBillingData}
             />
           )}
 
